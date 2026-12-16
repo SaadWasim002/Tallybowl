@@ -1,0 +1,141 @@
+package app.tallybowl
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.room.Room
+import app.tallybowl.data.DiaryDatabase
+import org.junit.After
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+class UiTestApp : TallybowlApp() {
+    override val database by lazy { Room.inMemoryDatabaseBuilder(this, DiaryDatabase::class.java).build() }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(application = UiTestApp::class, sdk = [35], qualifiers = "w390dp-h844dp-xhdpi")
+class AppTest {
+    @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+
+    @After fun closeDatabase() { (ui.activity.application as UiTestApp).database.close() }
+
+    private fun seen(label: String, part: Boolean = false) {
+        try {
+            ui.waitUntil(6_000) {
+                ui.onAllNodesWithText(label, substring = part).fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (timeout: ComposeTimeoutException) {
+            capture("failed-" + label.take(12))
+            throw AssertionError("Expected $label. ${ui.onAllNodes(isRoot()).printToString()}", timeout)
+        }
+    }
+
+    private fun tap(label: String) {
+        seen(label)
+        ui.onNode(hasText(label) and hasClickAction()).performClick()
+    }
+
+    private fun tapInForm(label: String) {
+        seen(label)
+        ui.onNode(hasText(label) and hasClickAction() and !hasSetTextAction()).performScrollTo().performClick()
+    }
+
+    private fun type(label: String, input: String) {
+        ui.onNodeWithText(label).performScrollTo().performTextReplacement(input)
+    }
+
+    private fun capture(name: String) {
+        val path = System.getenv("TALLYBOWL_SCREENSHOTS") ?: return
+        ui.waitForIdle()
+        val bitmap = ui.runOnIdle {
+            val view = ui.activity.window.decorView
+            Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }
+        }
+        File(path, "$name.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun firstRunMealAndWeight() {
+        seen("Start tracking")
+        capture("welcome")
+        tap("Start tracking")
+        seen("Log meal")
+        seen("0")
+        capture("today")
+        tap("Swap")
+        tap("Swap breakfast")
+        seen("Log meal")
+        tap("Log meal")
+        seen("Confirm meal")
+        ui.onNodeWithContentDescription("Decrease servings").performClick()
+        tap("Confirm meal")
+        seen("LUNCH", true)
+        capture("lunch")
+        tap("Meals")
+        seen("Meal plan")
+        capture("meals")
+        tap("Tomorrow")
+        ui.onNodeWithText("Add other food").assertDoesNotExist()
+        tap("Progress")
+        tap("Log weight")
+        seen("Weight (kg)")
+        ui.onNodeWithText("Weight (kg)").performTextInput("72.4")
+        tap("Save weight")
+        seen("Edit today’s weight")
+        capture("progress")
+        ui.onAllNodesWithText("72.4 kg").onFirst().assertExists()
+    }
+
+    @Test fun estimateAndManualDiary() {
+        tapInForm("Goals, allergies & preferences")
+        tapInForm("Maintain")
+        tapInForm("Estimate maintenance")
+        tapInForm("I’m 19 or older and this estimate applies to me")
+        type("Age (years)", "30")
+        type("Height (cm)", "165")
+        type("Weight (kg)", "65")
+        tapInForm("Female")
+        tapInForm("Low active")
+        tapInForm("Use 2244 kcal")
+        tapInForm("Create my plan")
+        seen("2,244")
+        capture("personalized")
+        tapInForm("Add other food")
+        tap("Enter from a label")
+        type("Food name", "Chai")
+        type("Calories per serving (kcal)", "120")
+        tapInForm("Log food")
+        seen("2,124")
+        tap("Meals")
+        tapInForm("Chai")
+        type("Servings", "2")
+        tapInForm("Save changes")
+        seen("240 kcal logged")
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w320dp-h680dp-night-xhdpi")
+    fun compactDarkScreen() {
+        tapInForm("Start tracking")
+        seen("Log meal")
+        capture("compact")
+        tapInForm("Log meal")
+        tapInForm("I ate something else")
+        type("Search foods", "Banana")
+        tapInForm("Banana")
+        type("Amount (g)", "150")
+        tapInForm("Log food")
+        seen("134")
+        seen("LUNCH", true)
+        tap("Meals")
+        seen("BREAKFAST · SKIPPED")
+        seen("134 kcal logged")
+    }
+}
