@@ -16,6 +16,35 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class StoreTest {
+    @Test fun catalogueRefreshPreservesHistoryAndPinnedPortion() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val day = 20700L
+        val recipe = recipesById.getValue("peas")
+        val pending = Item(
+            "$day-BREAKFAST", day, recipe.name, recipe.kcal + .75, recipe.protein + .042,
+            amount = 1.25, recipeId = recipe.id, slot = Slot.BREAKFAST, status = Status.PLANNED,
+            pinned = true, source = "Recipe v1"
+        )
+        val logged = pending.copy(id = "${day - 1}-BREAKFAST", day = day - 1, status = Status.LOGGED)
+        val db = Room.inMemoryDatabaseBuilder(context, DiaryDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val journal = Store(db).update(day) {
+                put(Profile())
+                put(pending)
+                put(logged)
+            }
+            assertEquals(logged, journal.on(day - 1).single())
+            val refreshed = journal.on(day).first()
+            assertEquals(recipe.id, refreshed.recipeId)
+            assertEquals(1.25, refreshed.amount, 0.0)
+            assertTrue(refreshed.pinned)
+            assertEquals(recipe.kcal, refreshed.kcal, 0.0)
+            assertEquals("Recipe v2", refreshed.source)
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun upgradeKeepsDiaryAndExistingTarget() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "diary-upgrade-test.db"
