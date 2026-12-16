@@ -2,6 +2,8 @@ package app.tallybowl
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.room.Room
@@ -40,7 +42,23 @@ class AppTest {
 
     private fun tap(label: String) {
         seen(label)
-        ui.onNode(hasText(label) and hasClickAction()).performClick()
+        ui.onNode(hasText(label) and hasClickAction()).assertIsEnabled().performClick()
+    }
+
+    private fun goToGoal() {
+        tap("Start tracking")
+        tapInForm("Vegetarian")
+        tap("Continue")
+        seen("Anything to leave out?")
+        tap("Continue")
+        seen("What would you like to do?")
+    }
+
+    private fun startTrackingOnly() {
+        goToGoal()
+        tapInForm("Track only")
+        tap("Continue")
+        tap("Create my plan")
     }
 
     private fun tapInForm(label: String) {
@@ -65,7 +83,7 @@ class AppTest {
     @Test fun firstRunMealAndWeight() {
         seen("Start tracking")
         capture("welcome")
-        tap("Start tracking")
+        startTrackingOnly()
         seen("Log meal")
         seen("0")
         capture("today")
@@ -94,17 +112,18 @@ class AppTest {
     }
 
     @Test fun estimateAndManualDiary() {
-        tapInForm("Goals, allergies & preferences")
+        goToGoal()
         tapInForm("Maintain")
-        tapInForm("Estimate maintenance")
-        tapInForm("I’m 19 or older and this estimate applies to me")
+        tap("Continue")
+        ui.onNode(isToggleable()).performClick()
         type("Age (years)", "30")
         type("Height (cm)", "165")
         type("Weight (kg)", "65")
         tapInForm("Female")
+        tap("Continue")
         tapInForm("Low active")
-        tapInForm("Use 2244 kcal")
-        tapInForm("Create my plan")
+        tap("Review my plan")
+        tap("Create my plan")
         seen("2,244")
         capture("personalized")
         tapInForm("Add other food")
@@ -120,10 +139,44 @@ class AppTest {
         seen("240 kcal logged")
     }
 
+    @Test fun manualGoalAndDisplaySettings() {
+        goToGoal()
+        tapInForm("Lose")
+        type("Goal weight (kg, optional)", "65")
+        tapInForm("I have a daily target")
+        type("Daily target (kcal)", "1800")
+        tap("Continue")
+        seen("1,800 kcal")
+        ui.onNodeWithText("Age (years)").assertDoesNotExist()
+        tap("Create my plan")
+        seen("1,800")
+        tap("Progress")
+        tap("Log weight")
+        ui.onNodeWithText("Weight (kg)").performTextInput("75")
+        tap("Save weight")
+        seen("75.0 kg")
+        ui.onNodeWithContentDescription("Settings").performClick()
+        seen("Weight unit")
+        capture("settings-refresh")
+        tapInForm("Weight unit")
+        tap("Pounds")
+        seen("lb")
+        tapInForm("Hide calories")
+        ui.waitUntil(6_000) {
+            ui.onAllNodes(hasText("Hide calories") and isOn() and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        ui.onNodeWithContentDescription("Back").performClick()
+        seen("165.3 lb")
+        ui.onNode(hasText("Today") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .performClick()
+        seen("Food diary")
+        ui.onNodeWithText("1,800").assertDoesNotExist()
+    }
+
     @Test
     @Config(sdk = [35], qualifiers = "w320dp-h680dp-night-xhdpi")
     fun compactDarkScreen() {
-        tapInForm("Start tracking")
+        startTrackingOnly()
         seen("Log meal")
         capture("compact")
         tapInForm("Log meal")

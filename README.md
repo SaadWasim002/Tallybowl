@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <strong>Android 8.0+</strong> &nbsp; · &nbsp; Kotlin &nbsp; · &nbsp; Jetpack Compose &nbsp; · &nbsp; Room &nbsp; · &nbsp; v0.1.0
+  <strong>Android 8.0+</strong> &nbsp; · &nbsp; Kotlin &nbsp; · &nbsp; Jetpack Compose &nbsp; · &nbsp; Room
 </p>
 
 <p align="center">
-  <a href="https://github.com/SaadWasim002/Tallybowl/releases/download/v0.1.0/Tallybowl-0.1.0-debug.apk"><strong>Download Android APK</strong></a> (debug prerelease) &nbsp; · &nbsp;
+  <a href="https://github.com/SaadWasim002/Tallybowl/releases/download/v0.1.0/Tallybowl-0.1.0-debug.apk"><strong>Download v0.1.0 Android APK</strong></a> (debug prerelease) &nbsp; · &nbsp;
   <a href="https://github.com/SaadWasim002/Tallybowl/releases/tag/v0.1.0">Release notes and checksum</a>
 </p>
 
@@ -23,6 +23,7 @@
 
 <p align="center">
   <a href="design/android/welcome.png">First launch</a> &nbsp; · &nbsp;
+  <a href="design/android/settings.png">Settings</a> &nbsp; · &nbsp;
   <a href="design/android/compact.png">Compact dark mode</a> &nbsp; · &nbsp;
   <a href="#build-and-run">Build and run</a> &nbsp; · &nbsp;
   <a href="Tallybowl.pdf">Illustrated brief</a>
@@ -38,9 +39,11 @@
 
 ### Make the menu yours
 
-Choose **Start tracking** to begin without a calorie target. The default menu is vegetarian. Open **Goals, allergies & preferences** for plant-based or mixed meals, ingredient exclusions and prep-time limits.
+Choose **Start tracking** to set your diet, ingredient exclusions and goal, then review your plan. **Track only** skips body measurements and uses standard meal servings. Returning users open directly into Today.
 
-For an optional maintenance estimate, choose **Maintain → Estimate maintenance**. The calculator uses age, height, weight, activity and a sex-specific equation. Review the estimate before applying it. Weight changes never adjust your target automatically. Gain and loss goals support manual targets.
+For an optional maintenance estimate, choose **Maintain → Estimate for me**. Review the estimate based on age, height, weight, activity and a sex-specific equation before saving. **Lose** and **Gain** accept an optional goal weight and a daily calorie target you already have. Weight changes never adjust your target automatically.
+
+Use **Settings** to edit your plan, change kg or lb, hide measurements, or manage your diary data.
 
 The starter catalogue includes **19 recipes and 53 foods**. Search by ingredient, log a weight in grams or enter values from a package. [Food data and estimates](FOOD_DATA.md) explains serving calculations, sources and filter limitations.
 
@@ -79,5 +82,7 @@ The first build and test run download dependencies. The debug APK is written to 
 ## Project status
 
 This is a development build. Physical-device testing and professional review of the recipes and allergy tags are still pending. The [product plan](docs/PRODUCT_PLAN.md) covers the proposed recipe builder, reminders and a larger food catalogue.
+
+The [onboarding and Settings plan](docs/ONBOARDING_PLAN.md) covers the v0.2 design and the proposed automatic loss and gain estimates.
 
 [Design assets and font credits](design/ASSETS.md) · [Nutrition sources](FOOD_DATA.md)
