@@ -258,10 +258,10 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?) {
     val qty = if (entry != null && unit == PortionUnit.GRAMS && amount == portion(entry.amount)) entry.amount
         else amount.toDoubleOrNull()?.let { it * (selection?.gramsPer(unit) ?: 1.0) }
     val kcal = saved?.kcal ?: selection?.let { if (entry?.source == it.sourceLabel()) entry.kcal else it.kcal / 100 }
-        ?: calories.toDoubleOrNull()
+        ?: if (entry != null && calories == portion(entry.kcal)) entry.kcal else calories.toDoubleOrNull()
     val grams = if (saved != null) saved.protein else if (selection != null) {
         if (entry?.source == selection.sourceLabel()) entry.protein else selection.protein / 100
-    } else protein.toDoubleOrNull()
+    } else if (entry != null && protein == entry.protein?.let(::portion).orEmpty()) entry.protein else protein.toDoubleOrNull()
     val valid = name.isNotBlank() && qty != null && qty > 0 && qty <= (if (selection == null) 100.0 else 10000.0)
         && kcal != null && kcal in 0.0..50000.0 && (grams != null && grams in 0.0..10000.0 || protein.isEmpty())
     val result = if (valid) Item(id, day, name.trim(), kcal!!, grams, qty!!,

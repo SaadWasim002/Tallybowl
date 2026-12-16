@@ -13,6 +13,7 @@ import app.tallybowl.model.*
 import java.io.Serializable
 
 private data class IngredientInput(val foodSource: String, val grams: Double) : Serializable
+private data class IngredientsDraft(val items: List<IngredientInput>) : Serializable
 
 @Composable
 internal fun RecipeBuilder(s: Session, id: String, close: () -> Unit) {
@@ -20,9 +21,10 @@ internal fun RecipeBuilder(s: Session, id: String, close: () -> Unit) {
     var name by rememberSaveable(id) { mutableStateOf(existing?.recipe?.name.orEmpty()) }
     var servings by rememberSaveable(id) { mutableStateOf(existing?.recipe?.servings?.toString() ?: "1") }
     var directions by rememberSaveable(id) { mutableStateOf(existing?.recipe?.directions.orEmpty()) }
-    var parts by rememberSaveable(id) {
-        mutableStateOf(ArrayList(existing?.ingredients.orEmpty().map { IngredientInput(it.foodSource, it.grams) }))
+    var ingredients by rememberSaveable(id) {
+        mutableStateOf(IngredientsDraft(existing?.ingredients.orEmpty().map { IngredientInput(it.foodSource, it.grams) }))
     }
+    val parts = ingredients.items
     var search by rememberSaveable(id) { mutableStateOf("") }
     var foodSource by rememberSaveable(id) { mutableStateOf<String?>(null) }
     var quantity by rememberSaveable(id) { mutableStateOf("100") }
@@ -51,7 +53,7 @@ internal fun RecipeBuilder(s: Session, id: String, close: () -> Unit) {
                 unit = PortionUnit.GRAMS
             }
             RoundAction("Remove ${food.name}", Glyph.CLOSE, plain = true) {
-                parts = ArrayList(parts.filterNot { it.foodSource == part.foodSource })
+                ingredients = IngredientsDraft(parts.filterNot { it.foodSource == part.foodSource })
                 if (foodSource == part.foodSource) foodSource = null
             }
         }
@@ -77,7 +79,8 @@ internal fun RecipeBuilder(s: Session, id: String, close: () -> Unit) {
         val grams = quantity.toDoubleOrNull()?.let { value -> selected.gramsPer(unit)?.times(value) }
         Primary("Add ingredient", Modifier.fillMaxWidth(), enabled = grams != null && grams in .01..10_000.0) {
             if (grams != null) {
-                parts = ArrayList(parts.filterNot { it.foodSource == selected.source } + IngredientInput(selected.source, grams))
+                ingredients = IngredientsDraft(parts.filterNot { it.foodSource == selected.source } +
+                    IngredientInput(selected.source, grams))
                 foodSource = null
                 search = ""
             }

@@ -11,6 +11,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.core.content.edit
 import app.tallybowl.MainActivity
 import app.tallybowl.R
 import java.time.Instant
@@ -29,6 +30,7 @@ private const val CHANNEL = "diary_reminders"
 private const val FIRE = "app.tallybowl.REMINDER"
 private const val ID = "reminder"
 private const val SCHEDULED = "scheduled"
+internal const val REMINDER_DESTINATION = "app.tallybowl.REMINDER_DESTINATION"
 
 internal fun nextReminder(now: Instant, zone: ZoneId, time: LocalTime): Instant {
     val date = now.atZone(zone).toLocalDate()
@@ -50,9 +52,9 @@ class ReminderSchedule(private val context: Context) {
             notifications.getNotificationChannel(CHANNEL)?.importance != NotificationManager.IMPORTANCE_NONE
 
     fun save(reminder: Reminder, time: LocalTime?) {
-        val change = prefs.edit()
-        if (time == null) change.remove(reminder.name) else change.putInt(reminder.name, time.hour * 60 + time.minute)
-        change.apply()
+        prefs.edit {
+            if (time == null) remove(reminder.name) else putInt(reminder.name, time.hour * 60 + time.minute)
+        }
         if (time == null) notifications.cancel(reminder.ordinal)
         schedule(reminder)
     }
@@ -62,7 +64,7 @@ class ReminderSchedule(private val context: Context) {
     }
 
     fun clear() {
-        prefs.edit().clear().apply()
+        prefs.edit { clear() }
         restore()
         Reminder.entries.forEach { notifications.cancel(it.ordinal) }
     }
@@ -98,7 +100,8 @@ class ReminderSchedule(private val context: Context) {
             NotificationChannel(CHANNEL, "Daily reminders", NotificationManager.IMPORTANCE_DEFAULT)
         )
         val open = PendingIntent.getActivity(context, reminder.ordinal,
-            Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            Intent(context, MainActivity::class.java).putExtra(REMINDER_DESTINATION, reminder.name)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val notification = Notification.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.reminder_icon)

@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import app.tallybowl.DiaryViewModel
 import app.tallybowl.UiState
+import app.tallybowl.data.Reminder
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.*
 
 enum class DialogType { MEAL, SWAP, FOOD, WEIGHT, DELETE }
@@ -80,6 +82,15 @@ private fun AppContent(data: Journal, vm: DiaryViewModel, busy: Boolean) {
     var selected by rememberSaveable(data.today) { mutableLongStateOf(data.today) }
     var panel by rememberSaveable(data.today) { mutableStateOf<Panel?>(null) }
     var settings by rememberSaveable { mutableStateOf(false) }
+    val reminder by vm.reminder.collectAsStateWithLifecycle()
+    LaunchedEffect(reminder) {
+        val destination = reminder ?: return@LaunchedEffect
+        panel = null
+        settings = false
+        selected = data.today
+        page = if (destination == Reminder.WEIGHT) 2 else 1
+        vm.openReminder(null)
+    }
     val tabState = rememberSaveableStateHolder()
     val session = Session(data, vm, { panel = it }, { page = 1; selected = it }, { settings = true })
     BackHandler(enabled = page != 0 && !settings && panel == null) { page = 0 }

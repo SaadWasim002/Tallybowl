@@ -1,6 +1,7 @@
 package app.tallybowl
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -32,8 +33,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) openReminder(intent)
         enableEdgeToEdge()
         setContent { Tallybowl(vm.state.collectAsStateWithLifecycle().value, vm) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openReminder(intent)
+    }
+
+    private fun openReminder(intent: Intent) {
+        val name = intent.getStringExtra(REMINDER_DESTINATION) ?: return
+        vm.openReminder(Reminder.entries.firstOrNull { it.name == name })
     }
 
     override fun onResume() {
@@ -49,6 +61,9 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     private val store by lazy { Store((app as TallybowlApp).database) }
     private val mutableState = MutableStateFlow(UiState())
     val state = mutableState.asStateFlow()
+    private val pendingReminder = MutableStateFlow<Reminder?>(null)
+    val reminder = pendingReminder.asStateFlow()
+    fun openReminder(reminder: Reminder?) { pendingReminder.value = reminder }
     private val mutex = Mutex()
     private val today get() = LocalDate.now().toEpochDay()
 
