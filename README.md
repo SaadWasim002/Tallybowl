@@ -7,8 +7,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SaadWasim002/Tallybowl/releases/download/v0.1.0/Tallybowl-0.1.0-debug.apk"><strong>Download v0.1.0 Android APK</strong></a> (debug prerelease) &nbsp; · &nbsp;
-  <a href="https://github.com/SaadWasim002/Tallybowl/releases/tag/v0.1.0">Release notes and checksum</a>
+  <a href="https://github.com/SaadWasim002/Tallybowl/releases/download/v0.2.0-dev/Tallybowl-0.2.0-dev-debug.apk"><strong>Download v0.2.0-dev Android APK</strong></a> (debug prerelease) &nbsp; · &nbsp;
+  <a href="https://github.com/SaadWasim002/Tallybowl/releases/tag/v0.2.0-dev">Release notes and checksum</a> &nbsp; · &nbsp;
+  <a href="https://github.com/SaadWasim002/Tallybowl/releases/tag/v0.1.0">v0.1.0 release</a>
 </p>
 
 **Tallybowl** suggests a daily menu and keeps a private food and weight diary on your phone. Swap a paneer bowl for a quicker chickpea salad and the day's plan updates immediately. Your calorie log changes only when you confirm what you ate.
