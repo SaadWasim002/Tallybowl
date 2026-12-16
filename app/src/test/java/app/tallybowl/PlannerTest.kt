@@ -7,6 +7,21 @@ import org.junit.Test
 import java.io.StringWriter
 
 class PlannerTest {
+    @Test fun estimatesMaintenanceLossAndGainWithLimits() {
+        val input = EnergyInputs(30, 165.0, 65.0, Equation.FEMALE, ActivityLevel.LOW)
+        assertEquals(TargetEstimate.Available(EnergyEstimate(2244, 0)), estimateTarget(Goal.MAINTAIN, input))
+        assertEquals(TargetEstimate.Available(EnergyEstimate(2244, 300)), estimateTarget(Goal.GAIN, input, 67.0))
+        assertEquals(TargetEstimate.Available(EnergyEstimate(2426, -300)),
+            estimateTarget(Goal.LOSE, input.copy(weightKg = 80.0), 70.0))
+        assertEquals(TargetEstimate.Unavailable(EstimateLimit.CURRENT_WEIGHT), estimateTarget(Goal.LOSE, input))
+        assertEquals(TargetEstimate.Unavailable(EstimateLimit.WEIGHT_CHANGE_AGE),
+            estimateTarget(Goal.GAIN, input.copy(age = 19)))
+        assertEquals(TargetEstimate.Unavailable(EstimateLimit.GOAL_WEIGHT), estimateTarget(Goal.GAIN, input, 85.0))
+        assertEquals(TargetEstimate.Unavailable(EstimateLimit.GOAL_DIRECTION), estimateTarget(Goal.GAIN, input, 60.0))
+        assertEquals(TargetEstimate.Unavailable(EstimateLimit.ENERGY_RANGE),
+            estimateTarget(Goal.LOSE, EnergyInputs(90, 145.0, 55.0, Equation.FEMALE, ActivityLevel.INACTIVE)))
+    }
+
     @Test fun householdPortionsUseFoodSpecificWeights() {
         assertEquals(158.0, Foods.rice.gramsPer(PortionUnit.CUP)!!, .001)
         assertEquals(202.0, Foods.brownRice.gramsPer(PortionUnit.CUP)!!, .001)

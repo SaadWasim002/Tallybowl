@@ -45,6 +45,8 @@ internal fun Onboarding(vm: DiaryViewModel, busy: Boolean, day: Long) {
     var weighIn by rememberSaveable { mutableStateOf(false) }
     var showEstimate by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
+    val estimate = goal.estimate(base, body)
+    val availableEstimate = (estimate as? TargetEstimate.Available)?.value
     val profile = goal.applyTo(food.applyTo(base), body)
     val distance = with(LocalDensity.current) { 24.dp.roundToPx() }
 
@@ -65,7 +67,7 @@ internal fun Onboarding(vm: DiaryViewModel, busy: Boolean, day: Long) {
         if (busy) return
         if (returnToReview) {
             returnToReview = false
-            if (!goal.valid(base) || (goal.estimates && (!eligible || body.estimate(false) == null))) {
+            if (!goal.valid(base) || (goal.estimates && (!eligible || availableEstimate == null))) {
                 go(page, SetupPage.GOAL)
             } else {
                 go(page, SetupPage.REVIEW)
@@ -145,15 +147,15 @@ internal fun Onboarding(vm: DiaryViewModel, busy: Boolean, day: Long) {
                         }
                         SetupPage.DETAILS -> {
                             PageHeading("A little about you", visible == page)
-                            EstimateEligibility(eligible) { if (visible == page) eligible = it }
+                            EstimateEligibility(eligible, goal.goal) { if (visible == page) eligible = it }
                             if (eligible) BodyFields(body, base) { if (visible == page) body = it }
                         }
                         SetupPage.ACTIVITY -> {
                             PageHeading("How active is a typical day?", visible == page)
                             Detail("Include work, errands and exercise.")
                             ActivityOptions(body) { if (visible == page) body = it }
-                            if (body.activity != null && body.estimate(false) == null) {
-                                Note("We couldn’t estimate a daily target from these details. Check your answers or continue without an estimate.")
+                            if (estimate is TargetEstimate.Unavailable) {
+                                Note(estimate.reason.message())
                             }
                         }
                         SetupPage.REVIEW -> {
@@ -163,13 +165,17 @@ internal fun Onboarding(vm: DiaryViewModel, busy: Boolean, day: Long) {
                                     Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                         Eyebrow(if (goal.estimates) "Estimated daily target" else "Your daily target", colors.primary)
                                         Heading("${number(kcal.toDouble())} kcal", 34)
-                                        if (goal.estimates) {
-                                            Detail("A starting estimate for maintenance.")
+                                        if (availableEstimate != null) {
+                                            Detail(when (profile.goal) {
+                                                Goal.LOSE -> "A starting estimate for gradual weight loss."
+                                                Goal.GAIN -> "A starting estimate for gradual weight gain."
+                                                else -> "A starting estimate for maintenance."
+                                            })
                                             TextButton({ showEstimate = !showEstimate }) {
                                                 Text(if (showEstimate) "Hide estimate details" else "How we estimated this")
                                             }
                                             AnimatedVisibility(showEstimate) {
-                                                Detail("Health Canada’s adult equation uses your age, height, weight, activity and sex input. New weigh-ins won’t change this target automatically.")
+                                                EstimateBreakdown(availableEstimate)
                                             }
                                         }
                                     }
@@ -214,7 +220,7 @@ internal fun Onboarding(vm: DiaryViewModel, busy: Boolean, day: Long) {
                 SetupPage.FOOD -> food.diet != null
                 SetupPage.GOAL -> goal.valid(base)
                 SetupPage.DETAILS -> eligible && body.complete(false)
-                SetupPage.ACTIVITY -> body.estimate(false) != null
+                SetupPage.ACTIVITY -> availableEstimate != null
                 SetupPage.REVIEW -> !goal.estimates || eligible && profile.target != null
                 else -> true
             }

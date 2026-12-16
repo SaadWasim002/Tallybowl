@@ -176,6 +176,56 @@ class AppTest {
         ui.onNodeWithText("1,800").assertDoesNotExist()
     }
 
+    @Test fun reviewEstimatedLossAndRecalculateAfterProfileEdit() {
+        goToGoal()
+        tapInForm("Lose")
+        tap("Continue")
+        ui.onNode(isToggleable()).performClick()
+        type("Age (years)", "30")
+        type("Height (cm)", "165")
+        type("Weight (kg)", "80")
+        tapInForm("Female")
+        tap("Continue")
+        tapInForm("Low active")
+        tap("Review my plan")
+        seen("2,126 kcal")
+        tap("Create my plan")
+        seen("2,126")
+        ui.onNodeWithContentDescription("Settings").performClick()
+        tapInForm("Personal details")
+        type("Weight (kg)", "78")
+        tap("Review changes")
+        seen("Current daily target · 2,126 kcal")
+        tapInForm("Use the updated estimate")
+        seen("Proposed daily target · 2,101 kcal")
+        tap("Confirm changes")
+        seen("Goal & target")
+        ui.onNodeWithContentDescription("Back").performClick()
+        seen("2,101")
+    }
+
+    @Test fun createAndLogRecipeUsingACup() {
+        startTrackingOnly()
+        tapInForm("Add other food")
+        tapInForm("New recipe")
+        type("Recipe name", "My rice")
+        type("Servings in the whole recipe", "2")
+        type("Find an ingredient", "White rice")
+        tapInForm("White rice (cooked)")
+        tapInForm("Cups")
+        type("Amount (cups)", "1")
+        seen("About 158 g")
+        tapInForm("Add ingredient")
+        tapInForm("Save recipe")
+        ui.waitUntil(6_000) { ui.onAllNodes(hasText("My rice") and hasClickAction() and !hasSetTextAction())
+            .fetchSemanticsNodes().isNotEmpty() }
+        tapInForm("My rice")
+        tapInForm("Log food")
+        tap("Meals")
+        seen("My rice")
+        seen("103 kcal logged")
+    }
+
     @Test
     @Config(sdk = [35], qualifiers = "w320dp-h680dp-night-xhdpi")
     fun compactDarkScreen() {
