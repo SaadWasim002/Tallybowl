@@ -1,0 +1,9 @@
+<resources>
+    <string name="app_name">Tallybowl</string>
+    <style name="Theme.Tallybowl" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F9F8F3</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:colorAccent">#163F34</item>
+    </style>
+</resources>
