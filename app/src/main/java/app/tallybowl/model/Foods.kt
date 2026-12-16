@@ -114,4 +114,5 @@ object Foods {
         tortilla, cabbage, kale, cauliflower, celery, chia, walnuts, dates, cottageCheese, pear, kiwi,
         cocoa, cinnamon, mint, salmon, tuna, shrimp,
     ).sortedBy { it.name }
+    val bySource = all.associateBy { it.source }
 }

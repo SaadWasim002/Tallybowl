@@ -38,6 +38,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        ReminderSchedule(this).restore(replace = false)
         vm.refresh()
     }
 }
@@ -100,6 +101,14 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun saveRecipe(recipe: SavedRecipe, ingredients: List<SavedIngredient>, onSaved: () -> Unit) = runChange(onSaved) {
+        store.saveRecipe(today, recipe, ingredients)
+    }
+
+    fun deleteRecipe(id: String, onSaved: () -> Unit) = runChange(onSaved) {
+        store.update(today) { removeRecipe(id) }
+    }
+
     fun save(item: Item, replaces: Item? = null) = runChange {
         val now = today
         store.update(now) {
@@ -132,6 +141,7 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun erase() = runChange {
         store.erase()
+        ReminderSchedule(getApplication()).clear()
         store.update(today)
     }
 

@@ -169,8 +169,17 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?) {
     var calories by rememberSaveable { mutableStateOf(entry?.let { portion(it.kcal) }.orEmpty()) }
     var protein by rememberSaveable { mutableStateOf(entry?.protein?.let { portion(it) }.orEmpty()) }
     var amount by rememberSaveable { mutableStateOf(entry?.let { portion(it.amount) } ?: "100") }
+    var unit by rememberSaveable { mutableStateOf(PortionUnit.GRAMS) }
+    var builder by rememberSaveable { mutableStateOf<String?>(null) }
+    var savedSource by rememberSaveable { mutableStateOf<String?>(null) }
     val id = rememberSaveable { entry?.id ?: UUID.randomUUID().toString() }
     val p = s.profile
+    val builderId = builder
+    if (builderId != null) {
+        RecipeBuilder(s, builderId) { builder = null }
+        return
+    }
+    val saved = s.journal.savedRecipes.firstOrNull { it.source == savedSource && it.usable }
     SheetTitle(if (entry == null) "Add other food" else "Edit food", s)
     Detail(date(day, "EEEE, d MMM yyyy"))
     if (replaces != null) Note("Logging this food will mark ${replaces.name} as skipped. You can restore it in Meals.")
@@ -178,26 +187,46 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?) {
     if (!editing) {
         Field("Search foods", input) { input = it }
         Secondary("Enter from a label", Modifier.fillMaxWidth(), Glyph.PLUS) {
-            foodId = null; name = input.trim(); amount = "1"; editing = true
+            foodId = null; savedSource = null; name = input.trim(); amount = "1"; editing = true
+        }
+        Eyebrow("My recipes")
+        Secondary("New recipe", Modifier.fillMaxWidth(), Glyph.PLUS) { builder = UUID.randomUUID().toString() }
+        s.journal.savedRecipes.filter { it.recipe.name.contains(input.trim(), true) }.forEach { recipe ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    SummaryRow(recipe.recipe.name, if (recipe.usable) "" else "Edit ingredients") {
+                        if (!recipe.usable) builder = recipe.recipe.id else {
+                            foodId = null
+                            name = recipe.recipe.name
+                            savedSource = recipe.source
+                            amount = "1"
+                            editing = true
+                        }
+                    }
+                }
+                RoundAction("Edit ${recipe.recipe.name}", Glyph.SETTINGS, plain = true) { builder = recipe.recipe.id }
+            }
         }
         val recent = s.journal.items.asReversed().filter { it.slot == null }.distinctBy { it.name }.take(4)
         if (recent.isNotEmpty() && input.isBlank()) {
             Eyebrow("Recently logged")
             recent.forEach { item ->
                 TextButton({
-                    name = item.name; foodId = item.source; amount = portion(item.amount)
+                    name = item.name; foodId = item.source; savedSource = null
+                    unit = PortionUnit.GRAMS; amount = portion(item.amount)
                     calories = portion(item.kcal); protein = item.protein?.let { portion(it) }.orEmpty()
                     editing = true
                 }) { Text(item.name + " · " + amount(item)) }
             }
         }
         Eyebrow("Food catalogue")
-        Detail("Choose a food to enter its weight in grams. Check packaged ingredients separately.")
-        val matches = Foods.all.filter { it.name.contains(input.trim(), true) }
+        Detail("Choose a food for grams or available household measures. Check packaged ingredients separately.")
+        val matches = Foods.all.filter { input.isBlank() || it.matchesIngredient(input.trim()) }
         if (matches.isEmpty()) Detail("No matching food. Enter the values from the package.")
         matches.forEach { food ->
             Row(Modifier.fillMaxWidth().clickable {
-                foodId = food.sourceLabel(); name = food.name; amount = "100"; editing = true
+                foodId = food.sourceLabel(); savedSource = null; unit = PortionUnit.GRAMS
+                name = food.name; amount = "100"; editing = true
             }.heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(food.name, fontSize = 15.sp)
@@ -213,24 +242,37 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?) {
         Heading(selection.name, 22)
         Detail(selection.sourceLabel())
         if (selection.allergens.isNotEmpty()) Note("Contains ${selection.allergens.joinToString().lowercase()}.")
+    } else if (saved != null) {
+        Heading(saved.recipe.name, 22)
+        Detail("One serving is 1 of ${saved.recipe.servings} from the whole recipe.")
+        if (saved.recipe.directions.isNotBlank()) Detail(saved.recipe.directions)
+        val allergens = saved.foodItems().flatMap { it.first.allergens }.toSortedSet()
+        if (allergens.isNotEmpty()) Note("Contains ${allergens.joinToString().lowercase()}.")
     } else {
         Field("Food name", name) { name = it }
         Field("Calories per serving (kcal)", calories, numeric = true) { calories = it }
         Field("Protein per serving (g, optional)", protein, numeric = true) { protein = it }
     }
-    Field(if (selection == null) "Servings" else "Amount (g)", amount, numeric = true) { amount = it }
-    val qty = amount.toDoubleOrNull()
-    val kcal = selection?.let { it.kcal / 100 } ?: calories.toDoubleOrNull()
-    val grams = selection?.let { it.protein / 100 } ?: protein.toDoubleOrNull()
+    if (selection == null) Field("Servings", amount, numeric = true) { amount = it }
+    else PortionField(selection, unit, amount, onUnit = { unit = it; amount = "" }, onQuantity = { amount = it })
+    val qty = if (entry != null && unit == PortionUnit.GRAMS && amount == portion(entry.amount)) entry.amount
+        else amount.toDoubleOrNull()?.let { it * (selection?.gramsPer(unit) ?: 1.0) }
+    val kcal = saved?.kcal ?: selection?.let { if (entry?.source == it.sourceLabel()) entry.kcal else it.kcal / 100 }
+        ?: calories.toDoubleOrNull()
+    val grams = if (saved != null) saved.protein else if (selection != null) {
+        if (entry?.source == selection.sourceLabel()) entry.protein else selection.protein / 100
+    } else protein.toDoubleOrNull()
     val valid = name.isNotBlank() && qty != null && qty > 0 && qty <= (if (selection == null) 100.0 else 10000.0)
         && kcal != null && kcal in 0.0..50000.0 && (grams != null && grams in 0.0..10000.0 || protein.isEmpty())
     val result = if (valid) Item(id, day, name.trim(), kcal!!, grams, qty!!,
-        source = selection?.sourceLabel() ?: "Manual entry", grams = selection != null) else null
+        source = saved?.source ?: selection?.sourceLabel() ?: foodId ?: "Manual entry", grams = selection != null) else null
     if (result != null && nutrition(result, p).isNotBlank()) Note(nutrition(result, p))
     if (result == null) Detail("Enter a food, calorie value and positive amount.")
     Primary(if (entry == null) "Log food" else "Save changes", Modifier.fillMaxWidth(), enabled = valid) {
         result?.let { s.vm.save(it, replaces); s.show(null) }
     }
     if (entry != null) ConfirmRemove("Delete entry") { s.vm.remove(entry); s.show(null) }
-    else TextButton({ editing = false; calories = ""; protein = ""; foodId = null }) { Text("Choose another food") }
+    else TextButton({ editing = false; calories = ""; protein = ""; foodId = null; savedSource = null }) {
+        Text("Choose another food")
+    }
 }

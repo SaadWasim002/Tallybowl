@@ -82,7 +82,8 @@ data class Journal(
     val profile: Profile?,
     val days: List<DayPlan>,
     val items: List<Item>,
-    val weights: List<Measurement>
+    val weights: List<Measurement>,
+    val savedRecipes: List<RecipeWithIngredients> = emptyList()
 ) {
     fun on(day: Long) = items.filter { it.day == day }.sortedBy { it.slot?.ordinal ?: 4 }
     fun latest() = weights.lastOrNull { it.day <= today }

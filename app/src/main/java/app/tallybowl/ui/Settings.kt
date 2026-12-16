@@ -25,7 +25,7 @@ import java.time.LocalDate
 
 private enum class SettingsPage(val title: String) {
     INDEX("Settings"), GOAL("Goal & target"), BODY("Personal details"),
-    FOOD("Food preferences"), DATA("Your data"), ABOUT("About Tallybowl")
+    FOOD("Food preferences"), REMINDERS("Reminders"), DATA("Your data"), ABOUT("About Tallybowl")
 }
 
 @Composable
@@ -128,6 +128,7 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
                                 SummaryRow("Goal & target", profile.goal.label) { open(SettingsPage.GOAL) }
                                 SummaryRow("Personal details") { open(SettingsPage.BODY) }
                                 SummaryRow("Food preferences", profile.diet.label) { open(SettingsPage.FOOD) }
+                                SummaryRow("Reminders") { open(SettingsPage.REMINDERS) }
                             }
                             SectionLabel("Display")
                             Column {
@@ -205,6 +206,7 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
                             }
                             if (removesPins) Note("Saving will replace pinned suggestions that no longer match your preferences.")
                         }
+                        SettingsPage.REMINDERS -> ReminderSettings()
                         SettingsPage.DATA -> {
                             Detail("Your diary stays on this phone. Android backup is disabled. Export a copy before uninstalling if you want to keep your history.")
                             Secondary("Export diary as CSV", Modifier.fillMaxWidth()) { if (page == visible) export = true }
