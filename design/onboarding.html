@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tallybowl · First run and Settings</title>
+<style>
+@font-face{font-family:DM;src:url(../app/src/main/res/font/dmsans450.ttf)}
+@font-face{font-family:DM;src:url(../app/src/main/res/font/dmsans620.ttf);font-weight:600}
+@font-face{font-family:Fraunces;src:url(../app/src/main/res/font/fraunces490.ttf)}
+*{box-sizing:border-box}
+:root{--paper:#f9f8f3;--green:#163f34;--muted:#51685f;--line:#d9dfd6;--pale:#e6eee4}
+body{margin:0;background:#e4e8df;color:var(--green);font:16px/1.45 DM,sans-serif}
+main{display:flex;align-items:center;justify-content:center;gap:clamp(42px,10vw,160px);min-height:100svh;padding:26px}
+aside{max-width:325px}
+h1,h2,.brand{font:normal 36px/1.1 Fraunces,serif;letter-spacing:-1.2px;margin:0;text-wrap:balance}
+h1{font-size:46px;margin:15px 0}
+p{color:var(--muted);margin:12px 0 22px}
+small{font-size:12px;font-weight:600;letter-spacing:1.6px;text-transform:uppercase}
+button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;padding:0;min-height:46px}
+button:focus-visible{outline:3px solid #bf662c;outline-offset:2px}
+nav{display:grid;gap:2px;margin:22px 0}
+nav button{display:flex;align-items:center;gap:20px;text-align:left;border-radius:13px;padding:0 15px;font-weight:600}
+nav button span{font-size:12px;opacity:.75;font-variant-numeric:tabular-nums}
+nav button:hover{background:#ffffff66}
+nav [aria-current=true]{background:var(--green);color:white}
+aside p:last-child{font-size:14px;margin:0}
+article{width:390px;height:800px;position:relative;border-radius:42px;background:var(--paper);overflow:hidden;box-shadow:0 28px 65px -25px #1b382e55}
+#screen{height:100%;display:flex;flex-direction:column;overflow:hidden;padding:26px 24px 24px}
+header{display:flex;align-items:center;gap:15px;margin-bottom:24px}
+header button{font-size:26px;width:42px;margin-left:-10px}
+header small{font-size:11px;letter-spacing:1.2px}
+progress{display:block;height:4px;flex:1;border:0;border-radius:4px;overflow:hidden;appearance:none}
+progress::-webkit-progress-bar{background:var(--line)}
+progress::-webkit-progress-value{background:var(--green);border-radius:4px}
+section{flex:1;overflow:auto;padding:2px 0 10px;scrollbar-width:thin}
+footer{padding-top:14px}
+.cta{width:100%;background:var(--green);border-radius:20px;color:white;font-weight:600;font-size:17px;padding:17px}
+.cta span{float:right;margin-right:6px}
+.brand{display:flex;align-items:center;gap:7px;font-size:28px;justify-content:center;margin-top:12px}
+.hero{overflow:hidden;height:354px;background:#f1e7d7;border-radius:120px 120px 32px 32px;position:relative;margin:32px 0}
+.dish{position:absolute;aspect-ratio:1;background:url(../app/src/main/res/drawable-nodpi/meals.webp);background-size:300% 400%;border-radius:50%;box-shadow:0 9px 16px #65482c24}
+.a{width:76%;top:5%;left:12%;background-position:0 33.333%}
+.b{width:53%;left:-7%;bottom:-9%;transform:rotate(-12deg)}
+.c{width:54%;right:-7%;bottom:-10%;background-position:100% 66.667%}
+.intro{text-align:center}
+.intro h2{font-size:39px}
+.intro p{margin:14px auto 0;max-width:312px}
+.row{display:flex;align-items:center;gap:14px;min-height:64px;padding:12px 0;border-bottom:1px solid var(--line)}
+.choice{border:1px solid var(--line);margin-bottom:10px;padding:17px;border-radius:18px;min-height:84px}
+.selected{background:var(--pale);border-color:var(--green)}
+.row b{display:block;font-weight:600}
+.row em,.hint{display:block;font-weight:400;color:var(--muted);font-size:14px;line-height:1.4;font-style:normal}
+.row em{margin-top:3px}
+.choice:after{content:"";margin-left:auto;flex:none;border:1px solid #a0ada4;border-radius:50%;width:20px;height:20px;text-align:center;line-height:20px}
+.choice.selected:after{content:"✓";background:var(--green);color:white;border-color:var(--green)}
+.chips{display:flex;flex-wrap:wrap;gap:9px;margin:20px 0 28px}
+.chips span,.field{padding:12px 16px;border:1px solid var(--line);border-radius:25px}
+.chips .on{background:var(--green);color:white}
+.field{border-radius:15px;margin:8px 0 20px;display:flex;justify-content:space-between;gap:14px}
+.field span,.value{color:var(--muted)}
+.group{display:block;margin:28px 0 4px;font-size:11px;letter-spacing:1px;color:var(--muted)}
+.value{margin-left:auto;font-size:14px;text-align:right}
+.arrow{font-size:24px;color:#72877a}
+.switch{margin-left:auto;width:46px;height:27px;padding:4px;border-radius:20px;background:#d4ddd3}
+.switch:before{content:"";display:block;background:white;border-radius:50%;width:19px;height:19px}
+.summary{position:relative;padding:22px;margin:22px 0;background:var(--pale);border-radius:22px}
+.summary h2{font-size:40px;margin:8px 0}
+.summary .dish{width:80px;right:12px;top:10px;box-shadow:none}
+.food{padding:25px 100px 24px 16px;background:#f1e7d7}
+.summary{margin:14px 0}
+.row:not(.choice){padding:8px 0;min-height:58px}
+header{margin-bottom:14px}
+#screen.today{padding:12px 0 0;align-items:center}
+.today section{position:relative;flex:none;height:100%;max-width:100%;aspect-ratio:780/1688;padding:0}
+.today img{display:block;width:100%;height:auto}
+.today button{position:absolute;top:1%;right:4%;width:15%;height:7%;border-radius:50%}
+@media(max-width:800px){
+main{flex-direction:column;gap:18px;padding:16px 0}
+aside{width:100%;max-width:440px;padding:0 12px}
+aside h1,aside p{display:none}
+nav{display:flex;overflow:auto;margin:6px 0 0}
+nav button{white-space:nowrap;padding:0 10px;font-size:14px}
+nav span{display:none}
+article{width:min(100%,390px);border-radius:28px;height:780px}
+}
+@media(max-width:370px){#screen{padding:20px 16px}.hero{height:300px}.intro h2{font-size:32px}.choice{padding:13px;min-height:76px}}
+</style>
+<main>
+<aside>
+<small>Tallybowl / Design study</small>
+<h1>First run<br>&amp; Settings</h1>
+<p>Follow a sample maintenance plan. Pick a scene or use the arrow keys to see each transition.</p>
+<nav aria-label="Storyboard scenes"></nav>
+<p>Static sample answers. Only navigation is interactive. No personal data is collected.</p>
+</aside>
+<article aria-label="Android screen preview"><div id="screen" aria-live="polite"></div></article>
+</main>
+<script>
+const names = ['Welcome','Food preferences','Exclusions','Goal','Personal details','Activity','Review','Today','Settings']
+const nav = document.querySelector('nav'), screenEl = document.querySelector('#screen')
+const choice = (title, copy, checked=false) => '<div class="row choice '+(checked?'selected':'')+'"><div><b>'+title+'</b><em>'+copy+'</em></div></div>'
+const row = (title,value='') => '<div class="row">'+title+'<span class="value">'+value+'</span><span class="arrow">›</span></div>'
+const toggle = title => '<div class="row">'+title+'<span class="switch"></span></div>'
+const field = (title, value, unit) => '<b>'+title+'</b><div class="field">'+value+'<span>'+unit+'</span></div>'
+const label = title => '<small class="group">'+title+'</small>'
+const scenes = [
+  '<div class="brand"><svg width="39" height="39" viewBox="0 0 40 40" fill="#163f34"><circle cx="18" cy="15" r="9.2" fill="#e99354"/><path d="M2 20h36C36 31 29 36 20 36S4 31 2 20ZM26 17Q26 5 38 4 37 16 26 17Z"/><path d="M6 24q11 5 22-3" stroke="#f9f8f3" fill="none" stroke-linecap="round" stroke-width="1.8"/></svg>Tallybowl</div>'+
+  '<div class="hero" aria-hidden="true"><div class="dish a"></div><div class="dish b"></div><div class="dish c"></div></div>'+
+  '<div class="intro"><h2>What’s on<br>your plate?</h2><p>Get daily meal ideas, swap dishes and track your calories and weight. Your diary stays on this phone.</p></div>',
+  '<h2>How do you like to eat?</h2><p>We’ll use this to pick your daily meals.</p>'+
+  choice('All foods','Includes meat, eggs and vegetarian dishes.')+choice('Vegetarian','Includes dairy. Excludes meat and eggs.',true)+choice('Plant-based','Only plant ingredients.'),
+  '<h2>Anything to leave out?</h2><p>Choose as many as you like. Leave this blank if everything works for you.</p>'+
+  '<div class="chips"><span>Eggs</span><span>Milk</span><span class="on">✓ Peanuts</span><span>Sesame</span><span>Soy</span><span>Tree nuts</span><span>Wheat</span></div>'+
+  field('Other ingredients','<span>Try mushrooms</span>','＋')+'<p class="hint">For allergies, check each recipe, packaging and possible cross-contact before eating.</p>',
+  '<h2>What would you like to do?</h2><p>You can change this anytime in Settings.</p>'+
+  choice('Track only','Keep a diary without a calorie target.')+choice('Maintain','Stay around your current weight.',true)+choice('Lose','Work toward a lower weight.')+choice('Gain','Work toward a higher weight.')+
+  row('Daily target','Estimate for me'),
+  '<h2>A little about you</h2><p>We use these details to estimate your daily energy needs.</p>'+
+  field('Age','30','years')+field('Height','165','cm')+field('Current weight','65','kg')+
+  '<b>Sex used for the equation</b><div class="chips"><span class="on">✓ Female</span><span>Male</span></div><div class="hint">This selects which equation we use. You can continue without an estimate.</div>',
+  '<h2>How active is a typical day?</h2><p>Include work, errands and exercise.</p>'+
+  choice('Inactive','Mostly sitting with little walking.')+choice('Low active','Some walking or light daily activities.',true)+choice('Active','Regular brisk exercise or physical work.')+choice('Very active','Strenuous exercise or heavy physical work.'),
+  '<h2>Your plan</h2><div class="summary"><small>Estimated daily target</small><h2>2,244 <span style="font-size:21px">kcal</span></h2><div class="hint">A starting estimate for maintenance.</div></div>'+
+  row('Goal','Maintain')+row('Food preferences','Vegetarian')+row('Excluded','Peanuts')+row('How we estimated this')+
+  '<div class="summary food"><small>Breakfast idea</small><br><b>Berry banana oats</b><div class="dish"></div></div>',
+  '<img src="android/personalized.png" alt="Today, with a 2,244 kcal maintenance target and berry banana oats for breakfast"><button data-scene="8" aria-label="Open Settings"></button>',
+  '<h2>Settings</h2>'+label('My plan')+row('Goal &amp; target','Maintain')+row('Personal details')+row('Food preferences','Vegetarian')+
+  label('Display')+row('Weight unit','kg')+toggle('Hide calories')+toggle('Hide weight')+label('About &amp; data')+row('Your data')+row('About Tallybowl')
+]
+let current = -1
+nav.innerHTML = names.map((name,i)=>'<button data-scene="'+i+'"><span>0'+(i+1)+'</span>'+name+'</button>').join('')
+function show(i){
+  if(i===current || i<0 || i>=scenes.length)return
+  const previous = current, dir = i>current ? 1 : -1
+  current = i
+  const stage = Math.min(i,3)+(i===6?1:0)
+  const back = '<button data-scene="'+(i-1)+'" aria-label="Previous scene">←</button>'
+  const progress = '<small>'+['','Food','Exclusions','Goal','Review'][stage]+'</small><progress aria-label="Setup progress" value="'+stage+'" max="4"></progress>'
+  const header = i===0 || i===7?'':'<header>'+back+(i===8?'':progress)+'</header>'
+  const cta = i===0?'Start tracking':i===6?'Create my plan':i===5?'Review my plan':'Continue'
+  const footer = i>=7?'':'<footer><button class="cta" data-scene="'+(i+1)+'">'+cta+'<span aria-hidden="true">→</span></button></footer>'
+  screenEl.classList.toggle('today',i===7)
+  screenEl.innerHTML = header+'<section>'+scenes[i]+'</section>'+footer
+  Array.from(nav.children).forEach((el,n)=>el.setAttribute('aria-current',i===n))
+  if(nav.scrollWidth>nav.clientWidth)nav.scrollLeft = nav.children[i].offsetLeft-nav.offsetLeft-12
+  if(previous<0 || matchMedia('(prefers-reduced-motion: reduce)').matches)return
+  const intro = previous===0 || i===0
+  const moving = intro || i===7 || previous===7 ? screenEl : screenEl.querySelector('section')
+  const finish = i===7 && previous===6
+  moving.animate([{opacity:0,transform:finish?'none':intro?'translateY('+(dir*14)+'px)':'translateX('+(dir*24)+'px)'},{opacity:1,transform:'none'}],{duration:finish?250:intro?260:220,easing:'cubic-bezier(.2,0,0,1)'})
+}
+document.addEventListener('click',e=>{const el=e.target.closest('[data-scene]');if(el)show(Number(el.dataset.scene))})
+document.addEventListener('keydown',e=>{if(e.key==='ArrowRight')show(current+1);if(e.key==='ArrowLeft')show(current-1)})
+show(0)
+</script>
+</html>
