@@ -50,7 +50,7 @@ fun MealEditor(s: Session, item: Item) {
     fun apply(next: Item) { s.vm.save(next); s.show(null) }
     SheetTitle(if (logged) "Edit ${recipe.slot.title.lowercase()}" else recipe.slot.title, s)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Dish(recipe.photo, Modifier.size(74.dp))
+        RecipeArt(recipe, Modifier.size(74.dp))
         Column(Modifier.weight(1f)) {
             Eyebrow("${recipe.minutes} min prep")
             Heading(recipe.name, 23)
@@ -106,7 +106,7 @@ fun MealEditor(s: Session, item: Item) {
     }
     Heading("Preparation", 21)
     Text(recipe.method, fontSize = 15.sp, lineHeight = 22.sp)
-    Detail("Estimated from USDA FoodData Central${if (recipe.ingredients.any { it.first == Foods.paneer }) " and the Amul paneer label" else ""}. Photos are illustrative. Check ingredients and labels for allergens and cross-contact.")
+    Detail("Estimated from USDA FoodData Central${if (recipe.ingredients.any { it.first == Foods.paneer }) " and the Amul paneer label" else ""}. Prep times assume cooked ingredients are ready as listed. Photos are illustrative. Check labels for allergens and cross-contact.")
     when {
         logged -> ConfirmRemove("Remove from log") { s.vm.remove(item); s.show(null) }
         !skipped -> TextButton({ apply(item.copy(status = Status.SKIPPED)) }, Modifier.fillMaxWidth()) { Text("Skip this meal") }
@@ -126,17 +126,19 @@ fun SwapEditor(s: Session, original: Item) {
         Secondary("Keep meal", Modifier.fillMaxWidth()) { s.show(null) }
         return
     }
-    var index by rememberSaveable { mutableIntStateOf(0) }
-    val chosen = options.getOrElse(index) { options.first() }
-    options.forEachIndexed { i, food ->
+    var chosenRecipeId by rememberSaveable { mutableStateOf<String?>(null) }
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val chosen = options.firstOrNull { it.recipeId == chosenRecipeId } ?: options.first()
+    val visible = if (expanded) options else options.take(3)
+    visible.forEach { food ->
         val recipe = food.recipe()!!
         val checked = chosen.id == food.id && chosen.recipeId == food.recipeId
         val shape = RoundedCornerShape(18.dp)
         Row(Modifier.fillMaxWidth().clip(shape).background(if (checked) colors.secondaryContainer else colors.surfaceContainer)
             .border(1.dp, if (checked) colors.primary else colors.outlineVariant, shape)
-            .semantics { selected = checked }.clickable { index = i }.padding(12.dp),
+            .semantics { selected = checked }.clickable { chosenRecipeId = food.recipeId }.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            Dish(recipe.photo, Modifier.size(53.dp))
+            RecipeArt(recipe, Modifier.size(53.dp))
             Column(Modifier.weight(1f)) {
                 Text(food.name, fontWeight = FontWeight.SemiBold)
                 Detail(nutrition(food, p))
@@ -145,6 +147,9 @@ fun SwapEditor(s: Session, original: Item) {
             }
             if (checked) Symbol(Glyph.CHECK)
         }
+    }
+    if (!expanded && visible.size < options.size) {
+        TextButton({ expanded = true }, Modifier.fillMaxWidth()) { Text("Show ${options.size - visible.size} more meals") }
     }
     val before = s.journal.on(original.day).projected()
     val after = before - original.calories() + chosen.calories()

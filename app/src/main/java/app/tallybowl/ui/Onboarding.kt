@@ -201,7 +201,7 @@ internal fun Onboarding(vm: DiaryViewModel, busy: Boolean, day: Long) {
                                                     Eyebrow(item.slot?.title.orEmpty() + " idea")
                                                     Heading(recipe.name, 23)
                                                 }
-                                                Dish(recipe.photo, Modifier.size(72.dp))
+                                                RecipeArt(recipe, Modifier.size(72.dp))
                                             }
                                         }
                                     }

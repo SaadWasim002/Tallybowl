@@ -207,9 +207,7 @@ internal fun ExclusionOptions(draft: FoodDraft, change: (FoodDraft) -> Unit) {
                     .semantics { contentDescription = "Remove $name" })
         }
     }
-    val unknown = custom.filter { word -> catalog.none { recipe ->
-            recipe.name.contains(word, true) || recipe.ingredients.any { it.first.name.contains(word, true) }
-        } }
+    val unknown = custom.filter { word -> catalog.none { it.matchesIngredient(word) } }
     if (unknown.isNotEmpty()) Detail("No catalogue matches for ${unknown.joinToString()}.")
     val profile = draft.applyTo(Profile())
     val unavailable = Slot.entries.filter { slot -> catalog.none { it.slot == slot && it.matches(profile) } }

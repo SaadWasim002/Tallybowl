@@ -258,10 +258,11 @@ private fun Today(s: Session) {
 private fun Feature(s: Session, item: Item) {
     val recipe = item.recipe() ?: return
     BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(colors.tertiaryContainer)) {
-        val showPhoto = LocalDensity.current.fontScale <= 1.4f
+        val photo = recipe.photo?.takeIf { LocalDensity.current.fontScale <= 1.4f }
+        val showPhoto = photo != null
         val compact = maxWidth < 315.dp
         val photoSize = maxWidth * if (compact) .51f else .54f
-        if (showPhoto) Dish(recipe.photo, Modifier.align(Alignment.TopEnd)
+        if (photo != null) Dish(photo, Modifier.align(Alignment.TopEnd)
             .offset(x = maxWidth * .092f, y = (-18).dp).size(photoSize).rotate(-13f).shadow(8.dp, CircleShape))
         Column(Modifier.fillMaxWidth().padding(18.dp)) {
             Column(Modifier.fillMaxWidth(if (showPhoto) .56f else 1f).heightIn(min = if (showPhoto) photoSize * .66f else 100.dp)
@@ -314,7 +315,7 @@ private fun Meals(s: Session, day: Long, select: (Long) -> Unit) {
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(colors.surfaceContainer)
                 .clickable { s.meal(item) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                item.recipe()?.let { Dish(it.photo, Modifier.size(56.dp)) }
+                item.recipe()?.let { RecipeArt(it, Modifier.size(56.dp)) }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Eyebrow(label, if (item.status == Status.LOGGED) colors.secondary else colors.tertiary)
                     Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp)

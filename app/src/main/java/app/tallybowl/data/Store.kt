@@ -72,8 +72,14 @@ class Store(private val database: DiaryDatabase) {
         Slot.entries.forEach { slot ->
             val saved = current.find { it.slot == slot }
             if (saved?.status == Status.LOGGED) return@forEach
-            if (saved != null && saved.recipe()?.matches(profile) == true &&
-                (!regenerate || saved.pinned || saved.status == Status.SKIPPED)) return@forEach
+            val recipe = saved?.recipe()
+            if (saved != null && recipe != null && recipe.matches(profile) &&
+                (!regenerate || saved.pinned || saved.status == Status.SKIPPED)) {
+                if (saved.kcal != recipe.kcal || saved.protein != recipe.protein) {
+                    dao.put(saved.copy(kcal = recipe.kcal, protein = recipe.protein, source = RECIPE_SOURCE))
+                }
+                return@forEach
+            }
             val last = previous.find { it.slot == slot }?.recipeId
             val selection = Planner.suggest(day, slot, profile, last).firstOrNull()
             if (selection != null) {

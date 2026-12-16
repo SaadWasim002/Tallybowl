@@ -128,6 +128,18 @@ fun Dish(photo: Int, modifier: Modifier) {
 }
 
 @Composable
+fun RecipeArt(recipe: Recipe, modifier: Modifier) {
+    val photo = recipe.photo
+    if (photo != null) {
+        Dish(photo, modifier)
+    } else {
+        Box(modifier.clip(CircleShape).background(colors.secondaryContainer), contentAlignment = Alignment.Center) {
+            Symbol(Glyph.BOWL, size = 26, color = colors.primary)
+        }
+    }
+}
+
+@Composable
 fun RoundAction(label: String, icon: Glyph, plain: Boolean = false, filled: Boolean = false, onClick: () -> Unit) {
     IconButton(onClick, Modifier.size(48.dp).semantics { contentDescription = label },
         colors = IconButtonDefaults.iconButtonColors(
