@@ -78,12 +78,17 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun refresh() = runChange { store.update(today) }
-    fun save(profile: Profile, firstWeightKg: Double? = null) = runChange {
+    fun finishSetup(profile: Profile, firstWeightKg: Double?) = runChange {
         val date = today
         store.update(date) {
+            if (profile() != null) return@update
             put(profile)
             if (firstWeightKg != null) put(Measurement(date, firstWeightKg))
         }
+    }
+
+    fun updateProfile(change: (Profile) -> Profile) = runChange {
+        store.update(today) { profile()?.let { put(change(it)) } }
     }
 
     fun favorite(id: String) = runChange {

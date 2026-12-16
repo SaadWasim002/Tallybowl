@@ -7,6 +7,8 @@ import androidx.room.Query
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.Upsert
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import app.tallybowl.model.*
 import java.io.Writer
 import java.time.LocalDate
@@ -27,13 +29,20 @@ interface DiaryDao {
     @Query("DELETE FROM Measurement WHERE day = :day") fun removeWeight(day: Long)
 }
 
-@Database(entities = [Profile::class, Item::class, DayPlan::class, Measurement::class], version = 1)
+@Database(entities = [Profile::class, Item::class, DayPlan::class, Measurement::class], version = 2)
 abstract class DiaryDatabase : RoomDatabase() {
     abstract fun diary(): DiaryDao
     companion object {
+        internal val MIGRATION_1_2 = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Profile ADD COLUMN goalWeightKg REAL")
+                db.execSQL("ALTER TABLE Profile ADD COLUMN targetSource TEXT")
+            }
+        }
+
         fun open(context: Context) = Room.databaseBuilder(
             context.applicationContext, DiaryDatabase::class.java, "tallybowl.db"
-        ).build()
+        ).addMigrations(MIGRATION_1_2).build()
     }
 }
 

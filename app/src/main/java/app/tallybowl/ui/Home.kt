@@ -49,8 +49,10 @@ fun Tallybowl(state: UiState, vm: DiaryViewModel) = Theme {
         val data = state.journal
         if (data == null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+        } else if (data.profile == null) {
+            Onboarding(vm, state.busy, data.today)
         } else {
-            key(data.profile != null) { AppContent(data, vm) }
+            AppContent(data, vm)
         }
         if (state.error != null) AlertDialog(
             onDismissRequest = vm::refresh, title = { Heading("Diary unavailable", 22) },
@@ -68,7 +70,7 @@ private fun AppContent(data: Journal, vm: DiaryViewModel) {
     var settings by rememberSaveable { mutableStateOf(false) }
     val session = Session(data, vm, { panel = it }, { page = 1; selected = it }, { settings = true })
     BackHandler(enabled = page != 0 && !settings && panel == null) { page = 0 }
-    if (settings || data.profile == null) {
+    if (settings) {
         BackHandler(enabled = settings && panel == null) { settings = false }
         Settings(session) { settings = false }
     } else {

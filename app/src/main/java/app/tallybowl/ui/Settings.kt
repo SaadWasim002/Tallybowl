@@ -123,7 +123,7 @@ fun Settings(s: Session, close: () -> Unit) {
             })
             if (!customize) {
                 Primary("Start tracking", Modifier.fillMaxWidth(), Glyph.ARROW) {
-                    s.vm.save(edited.copy(goal = Goal.TRACK, target = null))
+                    s.vm.finishSetup(edited.copy(goal = Goal.TRACK, target = null), null)
                 }
                 Secondary("Goals, allergies & preferences", Modifier.fillMaxWidth()) { customize = true }
                 Detail("Tracking starts without a calorie target. Review any allergies before choosing meals. Nutrition values are estimates.")
@@ -202,7 +202,7 @@ fun Settings(s: Session, close: () -> Unit) {
                     kg != null && kg in 25.0..400.0 && equation != null && level != null
                 val profile = if (includeInputs) edited.copy(age = years, heightCm = cm, referenceKg = kg,
                     activity = level, equation = equation) else edited
-                s.vm.save(profile, kg.takeIf { first && includeInputs })
+                s.vm.updateProfile { profile }
                 close()
             }
             if (first) {

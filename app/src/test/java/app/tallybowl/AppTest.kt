@@ -40,7 +40,23 @@ class AppTest {
 
     private fun tap(label: String) {
         seen(label)
-        ui.onNode(hasText(label) and hasClickAction()).performClick()
+        ui.onNode(hasText(label) and hasClickAction()).assertIsEnabled().performClick()
+    }
+
+    private fun goToGoal() {
+        tap("Start tracking")
+        tapInForm("Vegetarian")
+        tap("Continue")
+        seen("Anything to leave out?")
+        tap("Continue")
+        seen("What would you like to do?")
+    }
+
+    private fun startTrackingOnly() {
+        goToGoal()
+        tapInForm("Track only")
+        tap("Continue")
+        tap("Create my plan")
     }
 
     private fun tapInForm(label: String) {
@@ -65,7 +81,7 @@ class AppTest {
     @Test fun firstRunMealAndWeight() {
         seen("Start tracking")
         capture("welcome")
-        tap("Start tracking")
+        startTrackingOnly()
         seen("Log meal")
         seen("0")
         capture("today")
@@ -94,17 +110,18 @@ class AppTest {
     }
 
     @Test fun estimateAndManualDiary() {
-        tapInForm("Goals, allergies & preferences")
+        goToGoal()
         tapInForm("Maintain")
-        tapInForm("Estimate maintenance")
-        tapInForm("I’m 19 or older and this estimate applies to me")
+        tap("Continue")
+        ui.onNode(isToggleable()).performClick()
         type("Age (years)", "30")
         type("Height (cm)", "165")
         type("Weight (kg)", "65")
         tapInForm("Female")
+        tap("Continue")
         tapInForm("Low active")
-        tapInForm("Use 2244 kcal")
-        tapInForm("Create my plan")
+        tap("Review my plan")
+        tap("Create my plan")
         seen("2,244")
         capture("personalized")
         tapInForm("Add other food")
@@ -123,7 +140,7 @@ class AppTest {
     @Test
     @Config(sdk = [35], qualifiers = "w320dp-h680dp-night-xhdpi")
     fun compactDarkScreen() {
-        tapInForm("Start tracking")
+        startTrackingOnly()
         seen("Log meal")
         capture("compact")
         tapInForm("Log meal")

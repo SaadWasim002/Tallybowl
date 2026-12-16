@@ -6,6 +6,7 @@ import kotlin.math.abs
 import kotlin.math.round
 
 enum class Goal(val label: String) { TRACK("Track only"), MAINTAIN("Maintain"), LOSE("Lose"), GAIN("Gain") }
+enum class TargetSource { MANUAL, ESTIMATED }
 enum class Diet(val label: String) { ANY("All foods"), VEG("Vegetarian"), PLANT("Plant-based") }
 enum class Equation(val label: String) { FEMALE("Female"), MALE("Male") }
 enum class ActivityLevel(val label: String, val hint: String) {
@@ -33,7 +34,9 @@ data class Profile(
     val heightCm: Double? = null,
     val referenceKg: Double? = null,
     val equation: Equation? = null,
-    val activity: ActivityLevel? = null
+    val activity: ActivityLevel? = null,
+    val goalWeightKg: Double? = null,
+    val targetSource: TargetSource? = null
 ) {
     fun exclusions() = blocked.split(',').filter { it.isNotBlank() }
     fun avoids() = avoid.split(',').map { it.trim() }.filter { it.isNotEmpty() }
