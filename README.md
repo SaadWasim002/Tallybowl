@@ -46,7 +46,7 @@ For an optional maintenance estimate, choose **Maintain → Estimate for me**. R
 
 Use **Settings** to edit your plan, change kg or lb, hide measurements, or manage your diary data.
 
-The starter catalogue includes **19 recipes and 53 foods**. Search by ingredient, log a weight in grams or enter values from a package. [Food data and estimates](FOOD_DATA.md) explains serving calculations, sources and filter limitations.
+The catalogue has **60 recipes and 81 foods**, with 15 recipes in each meal slot. Search by ingredient, log a weight in grams or enter values from a package. [Food data and estimates](FOOD_DATA.md) explains serving calculations, sources and filter coverage.
 
 > **Food allergies** · Recipe filters use the listed ingredients. Check product labels and preparation for possible cross-contact. The photos illustrate each dish and may show different garnishes.
 
