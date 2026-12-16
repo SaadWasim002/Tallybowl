@@ -1,0 +1,78 @@
+<p align="center">
+  <img src="design/header.svg" width="100%" alt="Tallybowl · Meal planning and weight tracking for Android">
+</p>
+
+<p align="center">
+  <strong>Android 8.0+</strong> &nbsp; · &nbsp; Kotlin &nbsp; · &nbsp; Jetpack Compose &nbsp; · &nbsp; Room &nbsp; · &nbsp; v0.1.0
+</p>
+
+**Tallybowl** suggests a daily menu and keeps a private food and weight diary on your phone. Swap a paneer bowl for a quicker chickpea salad and the day's plan updates immediately. Your calorie log changes only when you confirm what you ate.
+
+<p align="center">
+  <a href="design/android/personalized.png"><img src="design/android/personalized.png" width="30%" alt="Today with a calorie estimate, breakfast suggestion and latest weight"></a>
+  &nbsp;
+  <a href="design/android/meals.png"><img src="design/android/meals.png" width="30%" alt="Meal plan with breakfast logged and three dishes still planned"></a>
+  &nbsp;
+  <a href="design/android/progress.png"><img src="design/android/progress.png" width="30%" alt="Progress with a weight chart and dated measurements"></a>
+</p>
+
+<p align="center">
+  <a href="design/android/welcome.png">First launch</a> &nbsp; · &nbsp;
+  <a href="design/android/compact.png">Compact dark mode</a> &nbsp; · &nbsp;
+  <a href="#build-and-run">Build and run</a> &nbsp; · &nbsp;
+  <a href="Tallybowl.pdf">Illustrated brief</a>
+</p>
+
+## A day with Tallybowl
+
+| Screen | What you can do |
+| --- | --- |
+| **Today** | See the next suggested dish, adjust the serving and log it. If you ate something different, choose **I ate something else** to skip the suggestion and record your food. |
+| **Meals** | Plan today and tomorrow. Compare swaps by prep time, calories and protein. Pin a meal, save a favourite, check ingredients or edit a past entry. |
+| **Progress** | Log weight in kg or lb and explore 7, 30 and 90 days. Compare weekly averages once both weeks have at least three recorded days. |
+
+### Make the menu yours
+
+Choose **Start tracking** to begin without a calorie target. The default menu is vegetarian. Open **Goals, allergies & preferences** for plant-based or mixed meals, ingredient exclusions and prep-time limits.
+
+For an optional maintenance estimate, choose **Maintain → Estimate maintenance**. The calculator uses age, height, weight, activity and a sex-specific equation. Review the estimate before applying it. Weight changes never adjust your target automatically. Gain and loss goals support manual targets.
+
+The starter catalogue includes **19 recipes and 53 foods**. Search by ingredient, log a weight in grams or enter values from a package. [Food data and estimates](FOOD_DATA.md) explains serving calculations, sources and filter limitations.
+
+> **Food allergies** · Recipe filters use the listed ingredients. Check product labels and preparation for possible cross-contact. The photos illustrate each dish and may show different garnishes.
+
+### Your data
+
+The app works offline without an account or internet permission. It stores entries in a local Room database and disables Android backup. You can hide weight or calories, export your confirmed food and weight records to CSV, or delete all app data in settings. A CSV is a readable record. The app cannot import it to restore a diary.
+
+## Build and run
+
+Use **JDK 17** with **Android SDK Platform 37.0** and **Build Tools 36.0.0**. Set `ANDROID_HOME` or select the SDK location in Android Studio. The repository includes the Gradle wrapper.
+
+```sh
+git clone https://github.com/SaadWasim002/Tallybowl.git
+cd Tallybowl
+```
+
+Open the project in Android Studio and run the `app` configuration on an Android 8.0 or newer device or emulator. For a terminal build, run these commands from the repository root.
+
+| Task | Windows PowerShell | macOS or Linux |
+| --- | --- | --- |
+| Build a debug APK | `.\gradlew.bat :app:assembleDebug` | `./gradlew :app:assembleDebug` |
+| Install on a connected device | `.\gradlew.bat :app:installDebug` | `./gradlew :app:installDebug` |
+| Run tests and lint | `.\gradlew.bat :app:testDebugUnitTest :app:lintDebug` | `./gradlew :app:testDebugUnitTest :app:lintDebug` |
+
+The first build and test run download dependencies. The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Explore the code
+
+- [Meal planner and calculations](app/src/main/java/app/tallybowl/model) — Recipe selection, ingredient values, energy estimates and weight trends.
+- [Storage](app/src/main/java/app/tallybowl/data/Store.kt) — Room transactions, saved plans and CSV export.
+- [Android interface](app/src/main/java/app/tallybowl/ui) — Compose screens, meal editors and light and dark themes.
+- [Tests](app/src/test/java/app/tallybowl) — Calculation fixtures, database reopen tests and Robolectric UI flows. The screenshots above come from these tests with sample data.
+
+## Project status
+
+This is a development build. Physical-device testing and professional review of the recipes and allergy tags are still pending. The [product plan](docs/PRODUCT_PLAN.md) covers the proposed recipe builder, reminders and a larger food catalogue.
+
+[Design assets and font credits](design/ASSETS.md) · [Nutrition sources](FOOD_DATA.md)
