@@ -8,12 +8,61 @@ import app.tallybowl.model.*
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.json.JSONObject
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class StoreTest {
+    @Test fun upgradeKeepsDiaryAndExistingTarget() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "diary-upgrade-test.db"
+        val schema = JSONObject(File("schemas/app.tallybowl.data.DiaryDatabase/1.json").readText())
+            .getJSONObject("database")
+        context.deleteDatabase(name)
+        try {
+            context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use { old ->
+                val entities = schema.getJSONArray("entities")
+                for (index in 0 until entities.length()) {
+                    val entity = entities.getJSONObject(index)
+                    old.execSQL(entity.getString("createSql").replace("\${TABLE_NAME}", entity.getString("tableName")))
+                }
+                val setup = schema.getJSONArray("setupQueries")
+                for (index in 0 until setup.length()) old.execSQL(setup.getString(index))
+                old.execSQL("""
+                    INSERT INTO Profile (id, goal, target, diet, minutes, blocked, avoid, likes, pounds, hideCalories, hideWeight)
+                    VALUES (1, 'MAINTAIN', 2200, 'VEG', 30, 'Peanuts', '', 'berry', 1, 1, 0)
+                """.trimIndent())
+                old.execSQL("INSERT INTO Measurement (day, kg) VALUES (20699, 72.5)")
+                old.execSQL("""
+                    INSERT INTO Item (id, day, name, kcal, amount, status, pinned, source, grams)
+                    VALUES ('old-food', 20699, 'Chai', 120, 1, 'LOGGED', 0, 'Manual entry', 0)
+                """.trimIndent())
+                old.version = 1
+            }
+            val db = Room.databaseBuilder(context, DiaryDatabase::class.java, name)
+                .addMigrations(DiaryDatabase.MIGRATION_1_2).allowMainThreadQueries().build()
+            try {
+                val diary = Store(db).update(20700)
+                val profile = requireNotNull(diary.profile)
+                assertEquals(2200, profile.target)
+                assertEquals("Peanuts", profile.blocked)
+                assertEquals(setOf("berry"), profile.favorites())
+                assertTrue(profile.pounds && profile.hideCalories)
+                assertNull(profile.targetSource)
+                assertNull(profile.goalWeightKg)
+                assertEquals(72.5, diary.latest()?.kg)
+                assertEquals(120.0, diary.on(20699).eaten(), 0.0)
+            } finally {
+                db.close()
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+
     @Test fun mealLifecycleAndPersistence() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "diary-test.db"

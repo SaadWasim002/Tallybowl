@@ -2,6 +2,8 @@ package app.tallybowl
 
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.room.Room
@@ -135,6 +137,40 @@ class AppTest {
         type("Servings", "2")
         tapInForm("Save changes")
         seen("240 kcal logged")
+    }
+
+    @Test fun manualGoalAndDisplaySettings() {
+        goToGoal()
+        tapInForm("Lose")
+        type("Goal weight (kg, optional)", "65")
+        tapInForm("I have a daily target")
+        type("Daily target (kcal)", "1800")
+        tap("Continue")
+        seen("1,800 kcal")
+        ui.onNodeWithText("Age (years)").assertDoesNotExist()
+        tap("Create my plan")
+        seen("1,800")
+        tap("Progress")
+        tap("Log weight")
+        ui.onNodeWithText("Weight (kg)").performTextInput("75")
+        tap("Save weight")
+        seen("75.0 kg")
+        ui.onNodeWithContentDescription("Settings").performClick()
+        seen("Weight unit")
+        capture("settings-refresh")
+        tapInForm("Weight unit")
+        tap("Pounds")
+        seen("lb")
+        tapInForm("Hide calories")
+        ui.waitUntil(6_000) {
+            ui.onAllNodes(hasText("Hide calories") and isOn() and isEnabled()).fetchSemanticsNodes().isNotEmpty()
+        }
+        ui.onNodeWithContentDescription("Back").performClick()
+        seen("165.3 lb")
+        ui.onNode(hasText("Today") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .performClick()
+        seen("Food diary")
+        ui.onNodeWithText("1,800").assertDoesNotExist()
     }
 
     @Test
