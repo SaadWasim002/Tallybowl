@@ -60,13 +60,14 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private fun runChange(block: () -> Journal) {
+    private fun runChange(onSaved: () -> Unit = {}, block: () -> Journal) {
         viewModelScope.launch {
             mutex.withLock {
                 mutableState.update { it.copy(busy = true, error = null) }
                 try {
                     val next = withContext(Dispatchers.IO) { block() }
                     mutableState.value = UiState(next)
+                    onSaved()
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
@@ -87,7 +88,7 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun updateProfile(change: (Profile) -> Profile) = runChange {
+    fun updateProfile(onSaved: () -> Unit = {}, change: (Profile) -> Profile) = runChange(onSaved) {
         store.update(today) { profile()?.let { put(change(it)) } }
     }
 

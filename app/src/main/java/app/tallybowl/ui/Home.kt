@@ -1,5 +1,11 @@
 package app.tallybowl.ui
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
@@ -7,10 +13,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,7 +60,11 @@ fun Tallybowl(state: UiState, vm: DiaryViewModel) = Theme {
         } else if (data.profile == null) {
             Onboarding(vm, state.busy, data.today)
         } else {
-            AppContent(data, vm)
+            val opacity = remember { Animatable(0f) }
+            LaunchedEffect(opacity) { opacity.animateTo(1f, tween(250)) }
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = opacity.value }) {
+                AppContent(data, vm, state.busy)
+            }
         }
         if (state.error != null) AlertDialog(
             onDismissRequest = vm::refresh, title = { Heading("Diary unavailable", 22) },
@@ -63,42 +75,47 @@ fun Tallybowl(state: UiState, vm: DiaryViewModel) = Theme {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppContent(data: Journal, vm: DiaryViewModel) {
+private fun AppContent(data: Journal, vm: DiaryViewModel, busy: Boolean) {
     var page by rememberSaveable { mutableIntStateOf(0) }
     var selected by rememberSaveable(data.today) { mutableLongStateOf(data.today) }
     var panel by rememberSaveable(data.today) { mutableStateOf<Panel?>(null) }
     var settings by rememberSaveable { mutableStateOf(false) }
+    val tabState = rememberSaveableStateHolder()
     val session = Session(data, vm, { panel = it }, { page = 1; selected = it }, { settings = true })
     BackHandler(enabled = page != 0 && !settings && panel == null) { page = 0 }
-    if (settings) {
-        BackHandler(enabled = settings && panel == null) { settings = false }
-        Settings(session) { settings = false }
-    } else {
+    AnimatedContent(settings, transitionSpec = {
+        fadeIn(tween(220)).togetherWith(fadeOut(tween(160)))
+    }, label = "Settings navigation") { showingSettings ->
+        if (showingSettings) {
+            Settings(session, busy, settings && panel == null) { settings = false }
+        } else {
         Scaffold(bottomBar = {
             Column(Modifier.navigationBarsPadding()) {
                 HorizontalDivider(color = colors.outlineVariant)
                 NavigationBar(containerColor = colors.surface, windowInsets = WindowInsets(0)) {
                     listOf("Today" to Glyph.HOME, "Meals" to Glyph.BOWL, "Progress" to Glyph.TREND).forEachIndexed { i, (title, icon) ->
-                        NavigationBarItem(page == i, onClick = { page = i; selected = data.today },
+                        NavigationBarItem(page == i, onClick = { page = i },
                             icon = { Symbol(icon) }, label = { Text(title) })
                     }
                 }
             }
         }) { padding ->
-            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter) {
-                key(page) {
+            AnimatedContent(page, Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter,
+                transitionSpec = { fadeIn(tween(160)).togetherWith(fadeOut(tween(100))) },
+                label = "Diary tab") { tab ->
+                tabState.SaveableStateProvider(tab) {
                     Column(Modifier.widthIn(max = 570.dp).fillMaxWidth().verticalScroll(rememberScrollState())
                         .padding(horizontal = 20.dp, vertical = 12.dp)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            if (page == 0) {
+                            if (tab == 0) {
                                 BowlMark()
                                 Spacer(Modifier.width(7.dp))
                             }
-                            Heading(listOf("Tallybowl", "Meal plan", "Progress")[page], if (page == 0) 27 else 31, Modifier.weight(1f))
-                            RoundAction("Plan settings", Glyph.SETTINGS, onClick = session.settings)
+                            Heading(listOf("Tallybowl", "Meal plan", "Progress")[tab], if (tab == 0) 27 else 31, Modifier.weight(1f))
+                            RoundAction("Settings", Glyph.SETTINGS, onClick = session.settings)
                         }
                         Spacer(Modifier.height(18.dp))
-                        when (page) {
+                        when (tab) {
                             0 -> Today(session)
                             1 -> Meals(session, selected) { selected = it }
                             else -> Progress(session)
@@ -107,6 +124,7 @@ private fun AppContent(data: Journal, vm: DiaryViewModel) {
                     }
                 }
             }
+        }
         }
     }
     panel?.let { p ->
