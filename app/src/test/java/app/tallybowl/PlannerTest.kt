@@ -7,6 +7,13 @@ import org.junit.Test
 import java.io.StringWriter
 
 class PlannerTest {
+    @Test fun householdPortionsUseFoodSpecificWeights() {
+        assertEquals(158.0, Foods.rice.gramsPer(PortionUnit.CUP)!!, .001)
+        assertEquals(202.0, Foods.brownRice.gramsPer(PortionUnit.CUP)!!, .001)
+        assertEquals(16.0, Foods.peanutButter.gramsPer(PortionUnit.TABLESPOON)!!, .001)
+        assertNull(Foods.paneer.gramsPer(PortionUnit.CUP))
+    }
+
     @Test fun adultEnergyEquations() {
         assertEquals(2243.57, maintenance(30, 165.0, 65.0, Equation.FEMALE, ActivityLevel.LOW), .00001)
         assertEquals(2417.17, maintenance(30, 165.0, 65.0, Equation.MALE, ActivityLevel.INACTIVE), .00001)

@@ -16,6 +16,29 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 class StoreTest {
+    @Test fun savedRecipeEditsAndDeletionKeepLoggedNutrition() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, DiaryDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val store = Store(db)
+            val day = 20700L
+            val recipe = SavedRecipe("test", "Rice with lemon", 2, "Mix")
+            val ingredients = listOf(SavedIngredient(recipe.id, Foods.rice.source, 200.0))
+            val saved = store.saveRecipe(day, recipe, ingredients).savedRecipes.single()
+            assertEquals(130.0, saved.kcal, .001)
+            val log = Item("log", day, saved.recipe.name, saved.kcal, saved.protein, source = saved.source)
+            store.update(day) { put(log) }
+            val updated = store.saveRecipe(day, recipe.copy(name = "Plain rice", servings = 1), ingredients)
+            assertEquals(260.0, updated.savedRecipes.single().kcal, .001)
+            assertEquals(log, updated.items.single())
+            val removed = store.update(day) { removeRecipe(recipe.id) }
+            assertTrue(removed.savedRecipes.isEmpty())
+            assertEquals(log, removed.items.single())
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun catalogueRefreshPreservesHistoryAndPinnedPortion() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val day = 20700L
@@ -72,7 +95,7 @@ class StoreTest {
                 old.version = 1
             }
             val db = Room.databaseBuilder(context, DiaryDatabase::class.java, name)
-                .addMigrations(DiaryDatabase.MIGRATION_1_2).allowMainThreadQueries().build()
+                .addMigrations(DiaryDatabase.MIGRATION_1_2, DiaryDatabase.MIGRATION_2_3).allowMainThreadQueries().build()
             try {
                 val diary = Store(db).update(20700)
                 val profile = requireNotNull(diary.profile)
