@@ -1,0 +1,146 @@
+package app.tallybowl
+
+import android.app.Application
+import android.net.Uri
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.tallybowl.data.*
+import app.tallybowl.model.*
+import app.tallybowl.ui.Tallybowl
+import java.time.LocalDate
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+open class TallybowlApp : Application() {
+    open val database by lazy { DiaryDatabase.open(this) }
+}
+
+class MainActivity : ComponentActivity() {
+    private val vm: DiaryViewModel by viewModels {
+        viewModelFactory { initializer { DiaryViewModel(application) } }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent { Tallybowl(vm.state.collectAsStateWithLifecycle().value, vm) }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        vm.refresh()
+    }
+}
+
+data class UiState(val journal: Journal? = null, val busy: Boolean = false, val error: String? = null)
+
+class DiaryViewModel(app: Application) : AndroidViewModel(app) {
+    private val store by lazy { Store((app as TallybowlApp).database) }
+    private val mutableState = MutableStateFlow(UiState())
+    val state = mutableState.asStateFlow()
+    private val mutex = Mutex()
+    private val today get() = LocalDate.now().toEpochDay()
+
+    init {
+        viewModelScope.launch {
+            while (isActive) {
+                delay(30_000)
+                if (state.value.journal?.today != today && state.value.error == null) refresh()
+            }
+        }
+    }
+
+    private fun runChange(block: () -> Journal) {
+        viewModelScope.launch {
+            mutex.withLock {
+                mutableState.update { it.copy(busy = true, error = null) }
+                try {
+                    val next = withContext(Dispatchers.IO) { block() }
+                    mutableState.value = UiState(next)
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    android.util.Log.e("Tallybowl", "Diary operation failed (${error.javaClass.simpleName})")
+                    mutableState.update { it.copy(busy = false, error = "Couldn’t save or load the diary. Check storage and try again.") }
+                }
+            }
+        }
+    }
+
+    fun refresh() = runChange { store.update(today) }
+    fun save(profile: Profile, firstWeightKg: Double? = null) = runChange {
+        val date = today
+        store.update(date) {
+            put(profile)
+            if (firstWeightKg != null) put(Measurement(date, firstWeightKg))
+        }
+    }
+
+    fun favorite(id: String) = runChange {
+        store.update(today) {
+            val p = profile() ?: return@update
+            val likes = p.favorites()
+            put(p.copy(likes = (if (id in likes) likes - id else likes + id).joinToString(",")))
+        }
+    }
+
+    fun save(item: Item, replaces: Item? = null) = runChange {
+        val now = today
+        store.update(now) {
+            require(item.amount > 0 && item.amount.isFinite() && item.kcal.isFinite() && item.kcal >= 0)
+            require(item.status != Status.LOGGED || item.day <= now)
+            if (replaces != null) {
+                require(item.slot == null && replaces.day == item.day && replaces.status == Status.PLANNED)
+                val current = entries(item.day).find { it.id == replaces.id }
+                if (current?.status == Status.PLANNED) put(current.copy(status = Status.SKIPPED))
+            }
+            put(item)
+        }
+    }
+    fun remove(item: Item) = runChange {
+        store.update(today) {
+            if (item.slot == null) remove(item.id)
+            else put(item.copy(status = Status.PLANNED, amount = 1.0))
+        }
+    }
+    fun weigh(date: Long, kg: Double?) = runChange {
+        val now = today
+        store.update(now) {
+            require(date <= now)
+            if (kg == null) removeWeight(date)
+            else {
+                require(kg in 1.0..700.0)
+                put(Measurement(date, kg))
+            }
+        }
+    }
+    fun erase() = runChange {
+        store.erase()
+        store.update(today)
+    }
+
+    fun export(uri: Uri, onComplete: (Boolean) -> Unit) {
+        val data = state.value.journal ?: return
+        viewModelScope.launch {
+            val success = withContext(Dispatchers.IO) {
+                try {
+                    val stream = getApplication<Application>().contentResolver.openOutputStream(uri, "wt")
+                        ?: return@withContext false
+                    stream.bufferedWriter().use { data.writeCsv(it) }
+                    true
+                } catch (_: Exception) { false }
+            }
+            onComplete(success)
+        }
+    }
+}
