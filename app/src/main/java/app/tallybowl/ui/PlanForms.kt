@@ -9,6 +9,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -16,6 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.tallybowl.model.*
@@ -181,8 +184,30 @@ internal fun ExclusionOptions(draft: FoodDraft, change: (FoodDraft) -> Unit) {
     }
     Field("Other ingredients to avoid", draft.extra) { change(draft.copy(extra = it)) }
     Detail("Separate ingredient names with commas. Check labels, ingredients and cross-contact for allergies.")
-    val unknown = draft.extra.split(',').map(String::trim).filter(String::isNotEmpty).distinct()
-        .filter { word -> catalog.none { recipe ->
+    val tokens = draft.extra.split(',').map(String::trim)
+    val query = tokens.last()
+    val suggestions = if (query.length < 2) emptyList() else Foods.all.asSequence()
+        .map { it.name }.filter { name -> name.startsWith(query, true) && !name.equals(query, true) }
+        .filterNot { name -> tokens.any { it.equals(name, true) } }.take(4).toList()
+    val custom = tokens.filter(String::isNotEmpty).distinct()
+    if (suggestions.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        suggestions.forEach { name ->
+            SuggestionChip(
+                onClick = { change(draft.copy(extra = (tokens.dropLast(1).filter(String::isNotEmpty) + name).joinToString(", "))) },
+                label = { Text(name) }, modifier = Modifier.heightIn(min = 48.dp)
+            )
+        }
+    }
+    if (custom.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        custom.forEach { name ->
+            InputChip(selected = true, onClick = {
+                change(draft.copy(extra = custom.filterNot { it == name }.joinToString(", ")))
+            }, label = { Text(name) }, trailingIcon = { Symbol(Glyph.CLOSE, 14) },
+                modifier = Modifier.heightIn(min = 48.dp)
+                    .semantics { contentDescription = "Remove $name" })
+        }
+    }
+    val unknown = custom.filter { word -> catalog.none { recipe ->
             recipe.name.contains(word, true) || recipe.ingredients.any { it.first.name.contains(word, true) }
         } }
     if (unknown.isNotEmpty()) Detail("No catalogue matches for ${unknown.joinToString()}.")
@@ -250,8 +275,11 @@ internal fun GoalOptions(
 @Composable
 internal fun EstimateEligibility(eligible: Boolean, change: (Boolean) -> Unit) {
     Detail("For adults 19 and older. Skip the estimate during pregnancy, breastfeeding, eating-disorder recovery or while following a prescribed diet.")
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(eligible, change)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(eligible, role = Role.Checkbox, onValueChange = change),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Checkbox(eligible, onCheckedChange = null)
         Text("This estimate applies to me", Modifier.weight(1f))
     }
 }

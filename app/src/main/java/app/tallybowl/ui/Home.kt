@@ -89,42 +89,42 @@ private fun AppContent(data: Journal, vm: DiaryViewModel, busy: Boolean) {
         if (showingSettings) {
             Settings(session, busy, settings && panel == null) { settings = false }
         } else {
-        Scaffold(bottomBar = {
-            Column(Modifier.navigationBarsPadding()) {
-                HorizontalDivider(color = colors.outlineVariant)
-                NavigationBar(containerColor = colors.surface, windowInsets = WindowInsets(0)) {
-                    listOf("Today" to Glyph.HOME, "Meals" to Glyph.BOWL, "Progress" to Glyph.TREND).forEachIndexed { i, (title, icon) ->
-                        NavigationBarItem(page == i, onClick = { page = i },
-                            icon = { Symbol(icon) }, label = { Text(title) })
+            Scaffold(bottomBar = {
+                Column(Modifier.navigationBarsPadding()) {
+                    HorizontalDivider(color = colors.outlineVariant)
+                    NavigationBar(containerColor = colors.surface, windowInsets = WindowInsets(0)) {
+                        listOf("Today" to Glyph.HOME, "Meals" to Glyph.BOWL, "Progress" to Glyph.TREND).forEachIndexed { i, (title, icon) ->
+                            NavigationBarItem(page == i, onClick = { page = i },
+                                icon = { Symbol(icon) }, label = { Text(title) })
+                        }
                     }
                 }
-            }
-        }) { padding ->
-            AnimatedContent(page, Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter,
-                transitionSpec = { fadeIn(tween(160)).togetherWith(fadeOut(tween(100))) },
-                label = "Diary tab") { tab ->
-                tabState.SaveableStateProvider(tab) {
-                    Column(Modifier.widthIn(max = 570.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 12.dp)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            if (tab == 0) {
-                                BowlMark()
-                                Spacer(Modifier.width(7.dp))
+            }) { padding ->
+                AnimatedContent(page, Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.TopCenter,
+                    transitionSpec = { fadeIn(tween(160)).togetherWith(fadeOut(tween(100))) },
+                    label = "Diary tab") { tab ->
+                    tabState.SaveableStateProvider(tab) {
+                        Column(Modifier.widthIn(max = 570.dp).fillMaxWidth().verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 12.dp)) {
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                if (tab == 0) {
+                                    BowlMark()
+                                    Spacer(Modifier.width(7.dp))
+                                }
+                                Heading(listOf("Tallybowl", "Meal plan", "Progress")[tab], if (tab == 0) 27 else 31, Modifier.weight(1f))
+                                RoundAction("Settings", Glyph.SETTINGS, onClick = session.settings)
                             }
-                            Heading(listOf("Tallybowl", "Meal plan", "Progress")[tab], if (tab == 0) 27 else 31, Modifier.weight(1f))
-                            RoundAction("Settings", Glyph.SETTINGS, onClick = session.settings)
+                            Spacer(Modifier.height(18.dp))
+                            when (tab) {
+                                0 -> Today(session)
+                                1 -> Meals(session, selected) { selected = it }
+                                else -> Progress(session)
+                            }
+                            Spacer(Modifier.height(12.dp))
                         }
-                        Spacer(Modifier.height(18.dp))
-                        when (tab) {
-                            0 -> Today(session)
-                            1 -> Meals(session, selected) { selected = it }
-                            else -> Progress(session)
-                        }
-                        Spacer(Modifier.height(12.dp))
                     }
                 }
             }
-        }
         }
     }
     panel?.let { p ->

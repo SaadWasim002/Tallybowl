@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.tallybowl.DiaryViewModel
 import app.tallybowl.model.*
 
@@ -272,11 +273,13 @@ private fun Welcome() {
     }
     Text(
         "What’s on your plate?", Modifier.fillMaxWidth().semantics { heading() },
-        style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center
+        fontFamily = DisplayFont, fontSize = 39.sp, lineHeight = 42.sp,
+        letterSpacing = (-1.2).sp, textAlign = TextAlign.Center
     )
-    Detail(
+    Text(
         "Get daily meal ideas, swap dishes and track your calories and weight. Your diary stays on this phone.",
-        Modifier.fillMaxWidth().padding(horizontal = 5.dp)
+        Modifier.fillMaxWidth().padding(horizontal = 5.dp),
+        color = colors.onSurfaceVariant, fontSize = 15.sp, lineHeight = 22.sp, textAlign = TextAlign.Center
     )
 }
 
@@ -284,13 +287,17 @@ private fun Welcome() {
 internal fun SummaryRow(title: String, value: String = "", action: () -> Unit) {
     Surface(onClick = action) {
         Column {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 9.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(title, Modifier.weight(1f))
-                if (value.isNotEmpty()) Detail(value, Modifier.weight(1f, fill = false))
-                Symbol(Glyph.NEXT, 16, colors.onSurfaceVariant)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val valueWidth = maxWidth * .42f
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 52.dp).padding(vertical = 9.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(title, Modifier.weight(1f))
+                    if (value.isNotEmpty()) Text(value, Modifier.widthIn(max = valueWidth), color = colors.onSurfaceVariant,
+                        fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.End)
+                    Symbol(Glyph.NEXT, 16, colors.onSurfaceVariant)
+                }
             }
             HorizontalDivider(color = colors.outlineVariant)
         }

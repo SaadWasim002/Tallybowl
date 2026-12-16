@@ -268,7 +268,9 @@ private fun DisplaySwitch(title: String, checked: Boolean, enabled: Boolean, tog
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(title, Modifier.weight(1f))
-            Switch(checked, onCheckedChange = null, enabled = enabled)
+            Switch(checked, onCheckedChange = null, enabled = enabled, colors = SwitchDefaults.colors(
+                uncheckedTrackColor = colors.secondaryContainer, uncheckedBorderColor = colors.outline
+            ))
         }
         HorizontalDivider(color = colors.outlineVariant)
     }
