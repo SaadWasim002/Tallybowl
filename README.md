@@ -42,9 +42,15 @@
 
 Choose **Start tracking** to set your diet, ingredient exclusions and goal, then review your plan. **Track only** skips body measurements and uses standard meal servings. Returning users open directly into Today.
 
-For an optional maintenance estimate, choose **Maintain → Estimate for me**. Review the estimate based on age, height, weight, activity and a sex-specific equation before saving. **Lose** and **Gain** accept an optional goal weight and a daily calorie target you already have. Weight changes never adjust your target automatically.
+Choose **Estimate for me** under **Maintain**, **Lose** or **Gain** to review a starting daily target based on age, height, weight, activity and a sex-specific equation. **Lose** and **Gain** accept an optional goal weight. You can also enter a daily target you already have or keep tracking without one. When you change details in Settings, review the current and proposed values before confirming. A new weigh-in leaves your target as it is.
 
 Use **Settings** to edit your plan, change kg or lb, hide measurements, or manage your diary data.
+
+### Everyday logging
+
+- **Reminders** in Settings lets you pick a local time for each meal and for weigh-ins. Reminders start off and use private, generic Android notifications. Delivery may be delayed by Android.
+- **Add other food → New recipe** saves a recipe with catalogue ingredients, a serving yield and optional preparation notes. Log it from **My recipes**. Editing or deleting a recipe keeps the original nutrition values in past entries.
+- Food and ingredient amounts support grams, plus cups, tablespoons or teaspoons for items with a reference weight for that measure.
 
 The catalogue has **60 recipes and 81 foods**, with 15 recipes in each meal slot. Search by ingredient, log a weight in grams or enter values from a package. [Food data and estimates](FOOD_DATA.md) explains serving calculations, sources and filter coverage.
 
@@ -82,8 +88,8 @@ The first build and test run download dependencies. The debug APK is written to 
 
 ## Project status
 
-This is a development build. Physical-device testing and professional review of the recipes and allergy tags are still pending. The [product plan](docs/PRODUCT_PLAN.md) covers the proposed recipe builder, reminders and a larger food catalogue.
+This is a development build. Physical-device testing and independent review of nutrition estimates, recipes and allergy tags are still pending. The [product plan](docs/PRODUCT_PLAN.md) records the original scope.
 
-The [onboarding and Settings plan](docs/ONBOARDING_PLAN.md) covers the v0.2 design and the proposed automatic loss and gain estimates.
+The [onboarding and Settings plan](docs/ONBOARDING_PLAN.md) covers the design. The [food and estimate notes](FOOD_DATA.md) give the calculation rules used in development builds.
 
 [Design assets and font credits](design/ASSETS.md) · [Nutrition sources](FOOD_DATA.md)

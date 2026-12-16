@@ -1,6 +1,6 @@
 # Tallybowl · First run and Settings
 
-**Design proposal** · [Open the animated storyboard locally](../design/onboarding.html) · [Original product plan](PRODUCT_PLAN.md)
+**Design proposal** · [Open the animated storyboard locally](../design/onboarding.html) · [Original product plan](PRODUCT_PLAN.md) · [Calculation rules implemented in the development build](../FOOD_DATA.md#limits-of-personalization)
 
 The first screen makes one promise. Setup asks only the questions needed to deliver it. A returning user opens straight into **Today**, even after an update. The welcome screen appears on a fresh install or after deleting all local data.
 
