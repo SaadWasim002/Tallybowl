@@ -219,7 +219,12 @@ fun number(n: Double): String = String.format(Locale.US, "%,d", n.roundToInt())
 fun portion(n: Double): String = DecimalFormat("0.##", java.text.DecimalFormatSymbols(Locale.US)).format(n)
 fun weight(n: Double): String = String.format(Locale.US, "%.1f", n)
 fun date(day: Long, pattern: String = "d MMM yyyy"): String = LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH))
-fun amount(item: Item) = portion(item.amount) + if (item.grams) " g" else if (item.amount == 1.0) " serving" else " servings"
+fun amount(item: Item) = item.portionLabel ?: when {
+    item.grams -> "${portion(item.amount)} g"
+    item.servingName != null -> "${portion(item.amount)} × ${item.servingName}"
+    item.amount == 1.0 -> "1 serving"
+    else -> "${portion(item.amount)} servings"
+}
 fun nutrition(item: Item, profile: Profile): String = listOfNotNull(
     if (profile.hideCalories) null else number(item.calories()) + " kcal",
     item.proteinGrams()?.let { number(it) + " g protein" }

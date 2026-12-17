@@ -142,7 +142,7 @@ private fun AppContent(data: Journal, vm: DiaryViewModel, busy: Boolean) {
     panel?.let { p ->
         if (p.type == DialogType.DELETE) {
             AlertDialog(onDismissRequest = { panel = null }, title = { Heading("Delete all data?", 24) },
-                text = { Text("This erases your profile, meal diary and weight history on this phone. Exported files remain separate.") },
+                text = { Text("This erases your profile, meal diary, personal foods, photos and weight history on this phone. Exported files remain separate.") },
                 confirmButton = { TextButton({ panel = null; vm.erase() }) { Text("Delete everything", color = colors.error) } },
                 dismissButton = { TextButton({ panel = null }) { Text("Cancel") } })
         } else {
@@ -150,10 +150,11 @@ private fun AppContent(data: Journal, vm: DiaryViewModel, busy: Boolean) {
             val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
             ModalBottomSheet(onDismissRequest = { panel = null }, sheetState = sheetState, containerColor = colors.surface) {
                 key(p) {
-                    Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+                    val scroll = rememberScrollState()
+                    Column(Modifier.fillMaxWidth().imePadding().verticalScroll(scroll)
                         .padding(start = 22.dp, end = 22.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         when (p.type) {
-                            DialogType.FOOD -> FoodEditor(session, p.day, entry, data.items.find { it.id == p.replacesId }, p.slot)
+                            DialogType.FOOD -> FoodEditor(session, p.day, entry, data.items.find { it.id == p.replacesId }, p.slot, scroll)
                             DialogType.WEIGHT -> WeightEditor(session, p.day)
                             DialogType.MEAL -> entry?.let { MealEditor(session, it) }
                             DialogType.SWAP -> entry?.let { SwapEditor(session, it) }
@@ -245,7 +246,7 @@ private fun Today(s: Session) {
             .padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             val empty = items.none { it.slot != null }
             Heading(if (empty) "No matching recipes" else "No meals left to plan", 23)
-            Detail(if (empty) "Your filters are still in place. Add food manually or review your preferences." else "You can still edit portions or add other food.")
+            Detail(if (empty) "Your filters are still in place. Add food manually or review your preferences." else "You can still edit portions or add food.")
             Primary(if (empty) "Plan settings" else "See tomorrow’s plan", Modifier.fillMaxWidth()) {
                 if (empty) s.settings() else s.plan(s.today + 1)
             }
@@ -264,7 +265,7 @@ private fun Today(s: Session) {
         }
     }
     Spacer(Modifier.height(12.dp))
-    Secondary("Add other food", Modifier.fillMaxWidth(), Glyph.PLUS) { s.food(s.today) }
+    Secondary("Add food", Modifier.fillMaxWidth(), Glyph.PLUS) { s.food(s.today) }
 }
 
 @Composable
@@ -326,7 +327,7 @@ private fun Meals(s: Session, day: Long, select: (Long) -> Unit) {
                 }
             }
         }
-        if (day <= s.today) Secondary("Add other food", Modifier.fillMaxWidth(), Glyph.PLUS) { s.food(day) }
+        if (day <= s.today) Secondary("Add food", Modifier.fillMaxWidth(), Glyph.PLUS) { s.food(day) }
     }
 }
 
@@ -340,20 +341,23 @@ private fun MealRow(s: Session, item: Item, canAdd: Boolean) {
         else -> null
     }
     val label = listOfNotNull(item.slot?.title ?: "Other", status).joinToString(" · ")
-    Row(Modifier.fillMaxWidth()
-        .clickable { s.meal(item) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        item.recipe()?.let { RecipeArt(it, Modifier.size(56.dp)) }
+    Row(Modifier.fillMaxWidth().clickable { s.meal(item) }.padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        item.recipe()?.let { RecipeArt(it, Modifier.size(48.dp)) }
+        if (item.personalFoodId != null) FoodThumbnail(s.journal.personalFoods.find { it.id == item.personalFoodId }?.photo)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Eyebrow(label, if (item.status == Status.LOGGED) colors.secondary else colors.tertiary)
             Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp)
             val meta = if (item.status == Status.PLANNED) "${item.recipe()?.minutes} min" else amount(item)
             Detail(listOfNotNull(if (p.hideCalories) null else "${number(item.calories())} kcal", meta).joinToString(" · "))
         }
-        if (item.status == Status.PLANNED) RoundAction("Swap ${item.slot?.title}", Glyph.SWAP) { s.swap(item) }
-        else Symbol(if (item.status == Status.LOGGED) Glyph.CHECK else Glyph.ARROW, color = colors.secondary)
-        if (canAdd) RoundAction("Add to ${item.slot?.title ?: "Other"}", Glyph.PLUS, plain = true) {
-            s.food(item.day, item.slot)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (item.status == Status.PLANNED) RoundAction("Swap ${item.slot?.title}", Glyph.SWAP) { s.swap(item) }
+            if (canAdd) RoundAction("Add to ${item.slot?.title ?: "Other"}", Glyph.PLUS, plain = true) {
+                s.food(item.day, item.slot)
+            } else if (item.status != Status.PLANNED) {
+                Symbol(if (item.status == Status.LOGGED) Glyph.CHECK else Glyph.ARROW, color = colors.secondary)
+            }
         }
     }
 }

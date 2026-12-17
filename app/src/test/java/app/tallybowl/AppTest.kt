@@ -1,6 +1,12 @@
 package app.tallybowl
 
+import android.app.Activity
+import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.net.Uri
+import android.provider.MediaStore
+import org.robolectric.Shadows.shadowOf
 import android.graphics.Canvas
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,6 +24,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 class UiTestApp : TallybowlApp() {
+    override val foodPhotos by lazy { testFoodPhotos(this) }
     override val database by lazy { Room.inMemoryDatabaseBuilder(this, DiaryDatabase::class.java).build() }
 }
 
@@ -103,7 +110,7 @@ class AppTest {
         seen("Meal plan")
         capture("meals")
         tap("Tomorrow")
-        ui.onNodeWithText("Add other food").assertDoesNotExist()
+        ui.onNodeWithText("Add food").assertDoesNotExist()
         tap("Progress")
         tap("Log weight")
         seen("Weight (kg)")
@@ -129,17 +136,111 @@ class AppTest {
         tap("Create my plan")
         seen("2,244")
         capture("personalized")
-        tapInForm("Add other food")
-        tap("Enter from a label")
+        tapInForm("Add food")
+        tap("Create food")
         type("Food name", "Chai")
         type("Calories per serving (kcal)", "120")
-        tapInForm("Log food")
+        tapInForm("Save & log")
         seen("2,124")
         tap("Meals")
         tapInForm("Chai")
         type("Servings", "2")
         tapInForm("Save changes")
         seen("240 kcal logged")
+    }
+
+    @Test fun createFromSearchThenLogFromLibrary() {
+        startTrackingOnly()
+        tapInForm("Add food")
+        type("Search foods", "My flatbread")
+        tapInForm("Create “My flatbread”")
+        ui.onNodeWithText("Food name").assertTextContains("My flatbread")
+        tapInForm("Per 100 g")
+        type("Calories per 100 g (kcal)", "200")
+        type("Grams per serving (optional)", "70")
+        tapInForm("Save food")
+        seen("MY FOODS")
+        ui.onNodeWithContentDescription("Close").performClick()
+        seen("0")
+        tap("Meals")
+        ui.onNodeWithContentDescription("Add to Lunch").performScrollTo().performClick()
+        tapInForm("My flatbread")
+        tapInForm("Servings")
+        ui.onNode(hasText("Servings") and hasSetTextAction()).performTextReplacement("1.5")
+        tapInForm("Log food")
+        seen("210 kcal logged")
+        seen("LUNCH · LOGGED")
+    }
+
+    @Test fun galleryDraftSurvivesRecreation() {
+        startTrackingOnly()
+        tapInForm("Add food")
+        tapInForm("Create food")
+        type("Food name", "My juice")
+        type("Calories per serving (kcal)", "90")
+        tapInForm("Add photo")
+        tap("Choose from gallery")
+        ui.runOnIdle {
+            val activity = shadowOf(ui.activity)
+            val uri = Uri.parse("content://gallery/juice")
+            val bitmap = Bitmap.createBitmap(320, 640, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(Color.GREEN)
+            val bytes = java.io.ByteArrayOutputStream().also {
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
+            }.toByteArray()
+            shadowOf(ui.activity.contentResolver).registerInputStreamSupplier(uri) { bytes.inputStream() }
+            activity.receiveResult(activity.nextStartedActivityForResult.intent, Activity.RESULT_OK, Intent().setData(uri))
+        }
+        seen("Use photo")
+        ui.activityRule.scenario.recreate()
+        seen("Use photo")
+        tapInForm("Use photo")
+        seen("Edit photo")
+        ui.onNodeWithText("Food name").assertTextContains("My juice")
+        tapInForm("Save & log")
+        seen("90")
+    }
+
+    @Test fun takeAndReuseFoodPhoto() {
+        startTrackingOnly()
+        tapInForm("Add food")
+        tapInForm("Create food")
+        type("Food name", "Home tea")
+        type("Calories per serving (kcal)", "80")
+        tapInForm("Add photo")
+        tap("Take photo")
+        ui.runOnIdle {
+            val activity = shadowOf(ui.activity)
+            val intent = activity.nextStartedActivityForResult.intent
+            val uri = requireNotNull(intent.getParcelableExtra(MediaStore.EXTRA_OUTPUT, Uri::class.java))
+            val bitmap = Bitmap.createBitmap(800, 400, Bitmap.Config.ARGB_8888)
+            bitmap.eraseColor(Color.RED)
+            ui.activity.contentResolver.openOutputStream(uri)!!.use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
+            activity.receiveResult(intent, Activity.RESULT_OK, Intent())
+        }
+        seen("Adjust photo")
+        ui.onNodeWithContentDescription("Zoom in").performClick()
+        tap("Rotate 90°")
+        tapInForm("Use photo")
+        seen("Edit photo")
+        tapInForm("Save food")
+        seen("MY FOODS")
+        ui.onNodeWithContentDescription("Edit Home tea").performScrollTo().performClick()
+        tapInForm("Edit photo")
+        tap("Adjust photo")
+        seen("Use photo")
+        tap("Cancel")
+        tapInForm("Edit photo")
+        tap("Choose from gallery")
+        ui.runOnIdle {
+            val activity = shadowOf(ui.activity)
+            activity.receiveResult(activity.nextStartedActivityForResult.intent, Activity.RESULT_CANCELED, null)
+        }
+        seen("Edit photo")
+        tapInForm("Back to foods")
+        tapInForm("Home tea")
+        tapInForm("Log food")
+        seen("80")
     }
 
     @Test fun manualGoalAndDisplaySettings() {
@@ -206,8 +307,8 @@ class AppTest {
 
     @Test fun createAndLogRecipeUsingACup() {
         startTrackingOnly()
-        tapInForm("Add other food")
-        tapInForm("New recipe")
+        tapInForm("Add food")
+        tapInForm("Create recipe")
         type("Recipe name", "My rice")
         type("Servings in the whole recipe", "2")
         type("Find an ingredient", "White rice")
@@ -233,7 +334,7 @@ class AppTest {
         seen("Log meal")
         capture("compact")
         tapInForm("Log meal")
-        tapInForm("I ate something else")
+        tapInForm("Choose a different meal")
         type("Search foods", "Banana")
         tapInForm("Banana")
         type("Amount (g)", "150")
