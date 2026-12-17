@@ -23,7 +23,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.tallybowl.model.*
 import java.io.Serializable
-import kotlin.math.roundToInt
 
 internal data class FoodDraft(
     val diet: Diet? = null, val exclusions: String = "", val extra: String = "", val minutes: Int = 30
@@ -48,13 +47,13 @@ internal data class BodyDraft(
 
     fun complete(pounds: Boolean) = years != null && cm != null && kg(pounds) != null && equation != null
 
-    fun estimate(pounds: Boolean): Int? {
+    fun energyInputs(pounds: Boolean): EnergyInputs? {
         val years = years ?: return null
         val cm = cm ?: return null
         val kg = kg(pounds) ?: return null
         val sex = equation ?: return null
         val activity = activity ?: return null
-        return maintenance(years, cm, kg, sex, activity).roundToInt().takeIf { it > 0 }
+        return EnergyInputs(years, cm, kg, sex, activity)
     }
 
     fun applyTo(profile: Profile) = profile.copy(
@@ -82,12 +81,12 @@ internal data class GoalDraft(
     )
 
     fun select(next: Goal) = if (next == goal) this else GoalDraft(
-        next, if (next == Goal.MAINTAIN) TargetMode.ESTIMATE else TargetMode.NONE
+        next, if (next != Goal.TRACK) TargetMode.ESTIMATE else TargetMode.NONE
     )
 
     val manualTarget get() = kcal.toIntOrNull()?.takeIf { it in 1..20_000 }
     val changesWeight get() = goal == Goal.LOSE || goal == Goal.GAIN
-    val estimates get() = goal == Goal.MAINTAIN && mode == TargetMode.ESTIMATE
+    val estimates get() = goal != null && goal != Goal.TRACK && mode == TargetMode.ESTIMATE
 
     private fun desiredKg(pounds: Boolean) = goalWeight.toDoubleOrNull()?.let { if (pounds) it / LB_PER_KG else it }
         ?.takeIf { it in 1.0..700.0 }
@@ -106,11 +105,17 @@ internal data class GoalDraft(
         goal != null && goalWeightError(profile, currentKg) == null &&
             (mode != TargetMode.MANUAL || manualTarget != null)
 
+    fun estimate(profile: Profile, body: BodyDraft): TargetEstimate? {
+        val selectedGoal = goal?.takeIf { estimates } ?: return null
+        val inputs = body.energyInputs(profile.pounds) ?: return null
+        return estimateTarget(selectedGoal, inputs, desiredKg(profile.pounds))
+    }
+
     fun applyTo(profile: Profile, body: BodyDraft): Profile {
         val target = when (mode) {
             TargetMode.NONE -> null
             TargetMode.MANUAL -> manualTarget
-            TargetMode.ESTIMATE -> if (estimates) body.estimate(profile.pounds) else null
+            TargetMode.ESTIMATE -> (estimate(profile, body) as? TargetEstimate.Available)?.value?.dailyKcal
             TargetMode.EXISTING -> profile.target
         }.takeUnless { goal == Goal.TRACK }
         val source = if (target == null) null else when (mode) {
@@ -207,9 +212,7 @@ internal fun ExclusionOptions(draft: FoodDraft, change: (FoodDraft) -> Unit) {
                     .semantics { contentDescription = "Remove $name" })
         }
     }
-    val unknown = custom.filter { word -> catalog.none { recipe ->
-            recipe.name.contains(word, true) || recipe.ingredients.any { it.first.name.contains(word, true) }
-        } }
+    val unknown = custom.filter { word -> catalog.none { it.matchesIngredient(word) } }
     if (unknown.isNotEmpty()) Detail("No catalogue matches for ${unknown.joinToString()}.")
     val profile = draft.applyTo(Profile())
     val unavailable = Slot.entries.filter { slot -> catalog.none { it.slot == slot && it.matches(profile) } }
@@ -241,7 +244,7 @@ internal fun GoalOptions(
                     change(draft.copy(goalWeight = it))
                 }
                 draft.goalWeightError(profile, currentKg)?.let { Detail(it, color = colors.error) }
-                Detail("Use a daily target you already have or start with meal ideas and a weight diary.")
+                Detail("Use your goal weight as a progress marker. You can also leave it blank.")
             }
             Eyebrow("Daily target")
             Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -250,10 +253,8 @@ internal fun GoalOptions(
                         change(draft.copy(mode = TargetMode.EXISTING))
                     }
                 }
-                if (draft.goal == Goal.MAINTAIN) {
-                    PlanChoice("Estimate for me", "", draft.mode == TargetMode.ESTIMATE) {
-                        change(draft.copy(mode = TargetMode.ESTIMATE))
-                    }
+                PlanChoice("Estimate for me", "", draft.mode == TargetMode.ESTIMATE) {
+                    change(draft.copy(mode = TargetMode.ESTIMATE))
                 }
                 PlanChoice("I have a daily target", "", draft.mode == TargetMode.MANUAL) {
                     change(draft.copy(mode = TargetMode.MANUAL))
@@ -273,14 +274,36 @@ internal fun GoalOptions(
 }
 
 @Composable
-internal fun EstimateEligibility(eligible: Boolean, change: (Boolean) -> Unit) {
-    Detail("For adults 19 and older. Skip the estimate during pregnancy, breastfeeding, eating-disorder recovery or while following a prescribed diet.")
+internal fun EstimateEligibility(eligible: Boolean, goal: Goal? = null, change: (Boolean) -> Unit) {
+    val age = if (goal == Goal.LOSE || goal == Goal.GAIN) "20" else "19"
+    Detail("For adults $age and older. Skip the estimate during pregnancy, breastfeeding, eating-disorder recovery or while following a prescribed diet.")
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(eligible, role = Role.Checkbox, onValueChange = change),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Checkbox(eligible, onCheckedChange = null)
         Text("This estimate applies to me", Modifier.weight(1f))
+    }
+}
+
+internal fun EstimateLimit.message() = when (this) {
+    EstimateLimit.INPUTS -> "Check your age, height, weight and activity."
+    EstimateLimit.WEIGHT_CHANGE_AGE -> "Automatic loss and gain estimates are available from age 20."
+    EstimateLimit.CURRENT_WEIGHT -> "The calculator can’t give a weight-change target for the current height and weight. You can still track meals and weight."
+    EstimateLimit.GOAL_DIRECTION -> "Choose a goal weight in the direction of your goal, or leave it blank."
+    EstimateLimit.GOAL_WEIGHT -> "That goal weight is outside the calculator’s supported range. Change it or leave it blank."
+    EstimateLimit.ENERGY_RANGE -> "The result is outside the calculator’s supported range. You can keep tracking without an estimate."
+}
+
+@Composable
+internal fun EstimateBreakdown(estimate: EnergyEstimate) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Detail("Estimated maintenance · ${number(estimate.maintenanceKcal.toDouble())} kcal/day")
+        when {
+            estimate.adjustmentKcal < 0 -> Detail("Loss adjustment · ${-estimate.adjustmentKcal} kcal less per day")
+            estimate.adjustmentKcal > 0 -> Detail("Gain adjustment · ${estimate.adjustmentKcal} kcal more per day")
+        }
+        Detail("Based on Health Canada’s adult energy equations. Daily needs vary. Weigh-ins never change the target automatically.")
     }
 }
 

@@ -7,6 +7,28 @@ import org.junit.Test
 import java.io.StringWriter
 
 class PlannerTest {
+    @Test fun estimatesMaintenanceLossAndGainWithLimits() {
+        val input = EnergyInputs(30, 165.0, 65.0, Equation.FEMALE, ActivityLevel.LOW)
+        assertEquals(TargetEstimate.Available(EnergyEstimate(2244, 0)), estimateTarget(Goal.MAINTAIN, input))
+        assertEquals(TargetEstimate.Available(EnergyEstimate(2244, 300)), estimateTarget(Goal.GAIN, input, 67.0))
+        assertEquals(TargetEstimate.Available(EnergyEstimate(2426, -300)),
+            estimateTarget(Goal.LOSE, input.copy(weightKg = 80.0), 70.0))
+        assertEquals(TargetEstimate.Unavailable(EstimateLimit.CURRENT_WEIGHT), estimateTarget(Goal.LOSE, input))
+        assertEquals(TargetEstimate.Unavailable(EstimateLimit.WEIGHT_CHANGE_AGE),
+            estimateTarget(Goal.GAIN, input.copy(age = 19)))
+        assertEquals(TargetEstimate.Unavailable(EstimateLimit.GOAL_WEIGHT), estimateTarget(Goal.GAIN, input, 85.0))
+        assertEquals(TargetEstimate.Unavailable(EstimateLimit.GOAL_DIRECTION), estimateTarget(Goal.GAIN, input, 60.0))
+        assertEquals(TargetEstimate.Unavailable(EstimateLimit.ENERGY_RANGE),
+            estimateTarget(Goal.LOSE, EnergyInputs(90, 145.0, 55.0, Equation.FEMALE, ActivityLevel.INACTIVE)))
+    }
+
+    @Test fun householdPortionsUseFoodSpecificWeights() {
+        assertEquals(158.0, Foods.rice.gramsPer(PortionUnit.CUP)!!, .001)
+        assertEquals(202.0, Foods.brownRice.gramsPer(PortionUnit.CUP)!!, .001)
+        assertEquals(16.0, Foods.peanutButter.gramsPer(PortionUnit.TABLESPOON)!!, .001)
+        assertNull(Foods.paneer.gramsPer(PortionUnit.CUP))
+    }
+
     @Test fun adultEnergyEquations() {
         assertEquals(2243.57, maintenance(30, 165.0, 65.0, Equation.FEMALE, ActivityLevel.LOW), .00001)
         assertEquals(2417.17, maintenance(30, 165.0, 65.0, Equation.MALE, ActivityLevel.INACTIVE), .00001)
@@ -38,17 +60,52 @@ class PlannerTest {
     }
 
     @Test fun filteredSwapsStayEligible() {
-        val strict = Profile(diet = Diet.PLANT, blocked = "Peanuts,Soy,Tree nuts", avoid = "onion, avocado", minutes = 20)
-        val expected = setOf("fruit", "fruitplate", "dips", "pasta", "lentils")
-        assertEquals(expected, catalog.filter { it.matches(strict) }.map { it.id }.toSet())
-        for (slot in Slot.entries) {
-            val suggestions = Planner.suggest(3, slot, strict)
-            for (meal in suggestions) {
-                val swaps = Planner.suggest(3, slot, strict, swap = meal)
-                assertTrue(swaps.all { it.recipeId != meal.recipeId && it.recipeId in expected })
+        val profiles = Diet.entries.map { Profile(diet = it, minutes = 10) } + listOf(
+            Profile(diet = Diet.VEG, blocked = "Wheat,Peanuts", minutes = 15),
+            Profile(diet = Diet.PLANT, blocked = "Peanuts,Soy,Tree nuts", avoid = "onion, avocado", minutes = 20),
+            Profile(diet = Diet.PLANT, blocked = allergenOptions.joinToString(","), avoid = "onion, avocado", minutes = 10)
+        )
+        for (profile in profiles) {
+            for (slot in Slot.entries) {
+                val suggestions = Planner.suggest(3, slot, profile)
+                assertTrue("$slot needs a suggestion and two swaps for $profile", suggestions.size >= 3)
+                for (meal in suggestions) {
+                    val swaps = Planner.suggest(3, slot, profile, swap = meal)
+                    assertEquals(suggestions.size - 1, swaps.size)
+                    assertTrue(swaps.all { it.recipeId != meal.recipeId && it.recipe()!!.matches(profile) })
+                }
             }
         }
-        assertTrue(Planner.suggest(0, Slot.DINNER, Profile(minutes = 10)).isEmpty())
+        assertTrue(Planner.suggest(0, Slot.DINNER, Profile(minutes = 1)).isEmpty())
+    }
+
+    @Test fun expandedCatalogueNutritionAndFilters() {
+        assertEquals(60, catalog.size)
+        assertEquals(81, Foods.all.size)
+        assertEquals(9, allergenOptions.size)
+        Slot.entries.forEach { slot -> assertEquals(15, catalog.count { it.slot == slot }) }
+        catalog.forEach { recipe ->
+            assertEquals(recipe.ingredients.size, recipe.ingredients.map { it.first }.toSet().size)
+            assertTrue(recipe.ingredients.all { (food, grams) -> food in Foods.all && grams > 0 })
+            assertTrue(recipe.kcal.isFinite() && recipe.protein.isFinite())
+        }
+        val salad = recipesById.getValue("white-bean-quinoa")
+        assertEquals(492.25, salad.kcal, .001)
+        assertEquals(22.076, salad.protein, .001)
+        val shrimp = recipesById.getValue("shrimp-corn-rice")
+        assertTrue(shrimp.matches(Profile(diet = Diet.ANY)))
+        assertFalse(shrimp.matches(Profile(diet = Diet.ANY, blocked = "Crustacean shellfish")))
+        assertFalse(shrimp.matches(Profile(diet = Diet.VEG)))
+        assertFalse(shrimp.matches(Profile(diet = Diet.ANY, avoid = "prawns")))
+        val salmon = recipesById.getValue("salmon-millet")
+        assertFalse(salmon.matches(Profile(diet = Diet.ANY, blocked = "Fish")))
+        val cottage = recipesById.getValue("berry-cottage-toast")
+        assertTrue(cottage.matches(Profile(diet = Diet.VEG)))
+        assertFalse(cottage.matches(Profile(diet = Diet.PLANT)))
+        assertFalse(recipesById.getValue("dips").matches(Profile(avoid = "garbanzo beans")))
+        assertFalse(recipesById.getValue("rajma").matches(Profile(avoid = "kidney beans")))
+        assertTrue(recipesById.getValue("pear-buckwheat").matches(Profile(avoid = "wheat")))
+        assertFalse(recipesById.getValue("avo").matches(Profile(avoid = "wheat")))
     }
 
     @Test fun profileChangesPortionsAndRecipesRotate() {

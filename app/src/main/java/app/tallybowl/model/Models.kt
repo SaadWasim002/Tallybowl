@@ -16,6 +16,7 @@ enum class ActivityLevel(val label: String, val hint: String) {
     VERY("Very active", "Strenuous exercise or heavy physical work")
 }
 enum class Status { PLANNED, LOGGED, SKIPPED }
+internal const val RECIPE_SOURCE = "Recipe v2"
 
 @Entity
 data class Profile(
@@ -81,7 +82,8 @@ data class Journal(
     val profile: Profile?,
     val days: List<DayPlan>,
     val items: List<Item>,
-    val weights: List<Measurement>
+    val weights: List<Measurement>,
+    val savedRecipes: List<RecipeWithIngredients> = emptyList()
 ) {
     fun on(day: Long) = items.filter { it.day == day }.sortedBy { it.slot?.ordinal ?: 4 }
     fun latest() = weights.lastOrNull { it.day <= today }
@@ -136,7 +138,7 @@ object Planner {
         return (eligible.drop(rotation) + eligible.take(rotation)).map { recipe ->
             val portion = target?.let { (round(it / recipe.kcal * 4) / 4).coerceIn(.5, 2.0) } ?: 1.0
             Item("$day-${slot.name}", day, recipe.name, recipe.kcal, recipe.protein, portion, recipe.id,
-                slot, Status.PLANNED, source = "Recipe v1")
+                slot, Status.PLANNED, source = RECIPE_SOURCE)
         }.sortedBy { item ->
             val deviation = if (target == null) 0.0 else abs(item.calories() - target) / target
             val repeated = if (item.recipeId == previous) 2.0 else 0.0

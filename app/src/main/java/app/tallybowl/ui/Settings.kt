@@ -25,7 +25,7 @@ import java.time.LocalDate
 
 private enum class SettingsPage(val title: String) {
     INDEX("Settings"), GOAL("Goal & target"), BODY("Personal details"),
-    FOOD("Food preferences"), DATA("Your data"), ABOUT("About Tallybowl")
+    FOOD("Food preferences"), REMINDERS("Reminders"), DATA("Your data"), ABOUT("About Tallybowl")
 }
 
 @Composable
@@ -43,7 +43,9 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
     var unitSheet by rememberSaveable { mutableStateOf(false) }
     var discard by rememberSaveable { mutableStateOf(false) }
     var export by rememberSaveable { mutableStateOf(false) }
+    var reviewChanges by rememberSaveable { mutableStateOf(false) }
     var revealTargets by rememberSaveable { mutableStateOf(false) }
+    var applyUpdatedEstimate by rememberSaveable { mutableStateOf(false) }
     val indexScroll = rememberScrollState()
     val focus = LocalFocusManager.current
     val context = LocalContext.current
@@ -61,6 +63,7 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
         body = savedBody
         eligible = profile.targetSource == TargetSource.ESTIMATED && savedBody.complete(profile.pounds)
         revealTargets = false
+        applyUpdatedEstimate = false
         page = next
     }
 
@@ -72,6 +75,7 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
     }
     fun leaveEditor() {
         focus.clearFocus()
+        reviewChanges = false
         page = SettingsPage.INDEX
     }
     fun back() {
@@ -82,6 +86,66 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
     }
 
     BackHandler(enabled = active, onBack = ::back)
+
+    val goalEstimate = goal.estimate(profile, body)
+    val bodyGoal = savedGoal.copy(mode = TargetMode.ESTIMATE)
+    val recalculated = if (profile.targetSource == TargetSource.ESTIMATED && eligible) {
+        (bodyGoal.estimate(profile, body) as? TargetEstimate.Available)?.value
+    } else null
+    val targetComparison = when (page) {
+        SettingsPage.GOAL -> goal.applyTo(profile, body).target
+        SettingsPage.BODY -> if (applyUpdatedEstimate && recalculated != null) recalculated.dailyKcal else profile.target
+        else -> profile.target
+    }
+    fun saveEdits() {
+        val savingPage = page
+        val goalDraft = goal
+        val bodyDraft = body
+        val foodDraft = food
+        val recalculate = applyUpdatedEstimate && recalculated != null
+        s.vm.updateProfile(onSaved = ::leaveEditor) { latest ->
+            when (savingPage) {
+                SettingsPage.FOOD -> foodDraft.applyTo(latest)
+                SettingsPage.GOAL -> goalDraft.applyTo(latest, bodyDraft)
+                SettingsPage.BODY -> if (recalculate) bodyGoal.applyTo(latest, bodyDraft) else bodyDraft.applyTo(latest)
+                else -> latest
+            }
+        }
+    }
+
+    if (reviewChanges) AlertDialog(
+        onDismissRequest = { if (!busy) reviewChanges = false },
+        title = { Text(if (page == SettingsPage.BODY) "Review personal details" else "Review goal change") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                if (page == SettingsPage.GOAL) {
+                    Detail("${profile.goal.label} → ${goal.goal?.label.orEmpty()}")
+                } else {
+                    Detail(if (body == BodyDraft()) "Remove the saved inputs used for estimates." else
+                        "Save your updated inputs for future estimates.")
+                    if (recalculated != null && recalculated.dailyKcal != profile.target) {
+                        PlanChoice("Keep my current target", "", !applyUpdatedEstimate) { applyUpdatedEstimate = false }
+                        PlanChoice("Use the updated estimate", "", applyUpdatedEstimate) { applyUpdatedEstimate = true }
+                    }
+                }
+                if (!profile.hideCalories || revealTargets) {
+                    Detail("Current daily target · " + targetText(profile.target))
+                    Detail("Proposed daily target · " + targetText(targetComparison))
+                    val breakdown = if (page == SettingsPage.GOAL) (goalEstimate as? TargetEstimate.Available)?.value
+                        else if (applyUpdatedEstimate) recalculated else null
+                    breakdown?.let { EstimateBreakdown(it) }
+                } else {
+                    TextButton({ revealTargets = true }) { Text("Show calorie targets") }
+                }
+                if (targetComparison != profile.target) Detail("This updates pending meal suggestions. Your food log stays intact.")
+                else if (page == SettingsPage.BODY) Detail("Your saved daily target stays the same.")
+            }
+        },
+        confirmButton = {
+            TextButton(::saveEdits, enabled = !busy) { Text(if (busy) "Saving…" else "Confirm changes") }
+        },
+        dismissButton = { TextButton({ reviewChanges = false }, enabled = !busy) { Text("Keep editing") } }
+    )
 
     if (discard) AlertDialog(
         onDismissRequest = { discard = false },
@@ -128,6 +192,7 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
                                 SummaryRow("Goal & target", profile.goal.label) { open(SettingsPage.GOAL) }
                                 SummaryRow("Personal details") { open(SettingsPage.BODY) }
                                 SummaryRow("Food preferences", profile.diet.label) { open(SettingsPage.FOOD) }
+                                SummaryRow("Reminders") { open(SettingsPage.REMINDERS) }
                             }
                             SectionLabel("Display")
                             Column {
@@ -151,34 +216,25 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
                             GoalOptions(goal, profile, currentKg) { if (page == visible && !busy) goal = it }
                             if (goal.estimates) {
                                 HorizontalDivider()
-                                Eyebrow("Maintenance estimate")
-                                EstimateEligibility(eligible) { eligible = it }
+                                Eyebrow("Daily calorie estimate")
+                                EstimateEligibility(eligible, goal.goal) { eligible = it }
                                 if (eligible) {
-                                    if (savedBody.weight.isEmpty() && body.weight.isEmpty() && currentKg != null) {
+                                    if (currentKg != null && currentKg != body.kg(profile.pounds)) {
                                         TextButton({
                                             body = body.copy(weight = portion(profile.displayWeight(currentKg)))
                                         }) { Text("Use latest weigh-in") }
                                     }
                                     BodyFields(body, profile) { if (!busy) body = it }
                                     ActivityOptions(body) { if (!busy) body = it }
-                                }
-                            }
-                            if (dirty && goal.valid(profile, currentKg) && (!goal.estimates || eligible && body.estimate(profile.pounds) != null)) {
-                                val next = goal.applyTo(profile, body)
-                                if (next.target != profile.target) {
-                                    if (profile.hideCalories && !revealTargets) {
-                                        TextButton({ revealTargets = true }) { Text("Show target comparison") }
-                                    } else {
-                                        Note("Current target · " + targetText(profile.target) +
-                                            "\nNew target · " + targetText(next.target))
+                                    if (goalEstimate is TargetEstimate.Unavailable) {
+                                        Note(goalEstimate.reason.message())
                                     }
-                                    Detail("Saving updates pending meal suggestions. Your diary entries are kept.")
                                 }
                             }
                         }
                         SettingsPage.BODY -> {
-                            Detail("These details are used for estimates. Change your daily target under Goal & target.")
-                            EstimateEligibility(eligible) { eligible = it }
+                            Detail("Review your updated details and choose whether to apply a new estimate when available.")
+                            EstimateEligibility(eligible, profile.goal) { eligible = it }
                             if (eligible) {
                                 BodyFields(body, profile) { if (!busy) body = it }
                                 Text("Daily activity")
@@ -205,6 +261,7 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
                             }
                             if (removesPins) Note("Saving will replace pinned suggestions that no longer match your preferences.")
                         }
+                        SettingsPage.REMINDERS -> ReminderSettings()
                         SettingsPage.DATA -> {
                             Detail("Your diary stays on this phone. Android backup is disabled. Export a copy before uninstalling if you want to keep your history.")
                             Secondary("Export diary as CSV", Modifier.fillMaxWidth()) { if (page == visible) export = true }
@@ -226,25 +283,19 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
             val canSave = when (page) {
                 SettingsPage.FOOD -> dirty
                 SettingsPage.GOAL -> dirty && goal.valid(profile, currentKg) &&
-                    (!goal.estimates || eligible && body.estimate(profile.pounds) != null)
+                    (!goal.estimates || eligible && goalEstimate is TargetEstimate.Available)
                 SettingsPage.BODY -> dirty && (body == BodyDraft() ||
                     eligible && body.complete(profile.pounds) && body.activity != null)
                 else -> false
             }
             if (page in listOf(SettingsPage.FOOD, SettingsPage.GOAL, SettingsPage.BODY)) {
                 Spacer(Modifier.height(8.dp))
-                Primary(if (busy) "Saving…" else "Save changes", Modifier.fillMaxWidth(), enabled = canSave && !busy) {
-                    val savingPage = page
-                    val goalDraft = goal
-                    val bodyDraft = body
-                    val foodDraft = food
-                    s.vm.updateProfile(onSaved = ::leaveEditor) { latest ->
-                        when (savingPage) {
-                            SettingsPage.FOOD -> foodDraft.applyTo(latest)
-                            SettingsPage.GOAL -> goalDraft.applyTo(latest, bodyDraft)
-                            SettingsPage.BODY -> bodyDraft.applyTo(latest)
-                            else -> latest
-                        }
+                val label = if (busy) "Saving…" else if (page == SettingsPage.FOOD) "Save changes" else "Review changes"
+                Primary(label, Modifier.fillMaxWidth(), enabled = canSave && !busy) {
+                    if (page == SettingsPage.FOOD) saveEdits() else {
+                        focus.clearFocus()
+                        applyUpdatedEstimate = false
+                        reviewChanges = true
                     }
                 }
             }

@@ -1,6 +1,7 @@
 package app.tallybowl
 
 import android.app.Application
+import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -32,12 +33,24 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) openReminder(intent)
         enableEdgeToEdge()
         setContent { Tallybowl(vm.state.collectAsStateWithLifecycle().value, vm) }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        openReminder(intent)
+    }
+
+    private fun openReminder(intent: Intent) {
+        val name = intent.getStringExtra(REMINDER_DESTINATION) ?: return
+        vm.openReminder(Reminder.entries.firstOrNull { it.name == name })
+    }
+
     override fun onResume() {
         super.onResume()
+        ReminderSchedule(this).restore(replace = false)
         vm.refresh()
     }
 }
@@ -48,6 +61,9 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     private val store by lazy { Store((app as TallybowlApp).database) }
     private val mutableState = MutableStateFlow(UiState())
     val state = mutableState.asStateFlow()
+    private val pendingReminder = MutableStateFlow<Reminder?>(null)
+    val reminder = pendingReminder.asStateFlow()
+    fun openReminder(reminder: Reminder?) { pendingReminder.value = reminder }
     private val mutex = Mutex()
     private val today get() = LocalDate.now().toEpochDay()
 
@@ -100,6 +116,14 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    fun saveRecipe(recipe: SavedRecipe, ingredients: List<SavedIngredient>, onSaved: () -> Unit) = runChange(onSaved) {
+        store.saveRecipe(today, recipe, ingredients)
+    }
+
+    fun deleteRecipe(id: String, onSaved: () -> Unit) = runChange(onSaved) {
+        store.update(today) { removeRecipe(id) }
+    }
+
     fun save(item: Item, replaces: Item? = null) = runChange {
         val now = today
         store.update(now) {
@@ -132,6 +156,7 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun erase() = runChange {
         store.erase()
+        ReminderSchedule(getApplication()).clear()
         store.update(today)
     }
 
