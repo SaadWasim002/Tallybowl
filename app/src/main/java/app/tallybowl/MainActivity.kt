@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 open class TallybowlApp : Application() {
+    open val foodPhotos by lazy { FoodPhotos(this) }
     open val database by lazy { DiaryDatabase.open(this) }
 }
 
@@ -94,7 +95,30 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refresh() = runChange { store.update(today) }
+    private val photos = (app as TallybowlApp).foodPhotos
+    private var cleaned = false
+
+    fun refresh() = runChange {
+        store.update(today).also { journal ->
+            if (!cleaned) {
+                photos.cleanup(journal.personalFoods.mapNotNull { it.photo }.toSet())
+                cleaned = true
+            }
+        }
+    }
+
+    fun saveFood(food: PersonalFood, log: Item?, replaces: Item?, onSaved: () -> Unit) = runChange(onSaved) {
+        val old = state.value.journal?.personalFoods?.find { it.id == food.id }?.photo
+        if (food.photo != null && food.photo != old) require(photos.complete(food.photo))
+        store.saveFood(today, food, log, replaces).also {
+            if (old != null && old != food.photo) photos.remove(old)
+        }
+    }
+
+    fun deleteFood(food: PersonalFood, onSaved: () -> Unit) = runChange(onSaved) {
+        store.update(today) { removeFood(food.id) }.also { food.photo?.let(photos::remove) }
+    }
+
     fun finishSetup(profile: Profile, firstWeightKg: Double?) = runChange {
         val date = today
         store.update(date) {
@@ -146,6 +170,7 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun erase() = runChange {
         store.erase()
+        photos.erase()
         ReminderSchedule(getApplication()).clear()
         store.update(today)
     }
