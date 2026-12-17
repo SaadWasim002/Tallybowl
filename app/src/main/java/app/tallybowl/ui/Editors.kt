@@ -161,7 +161,8 @@ fun SwapEditor(s: Session, original: Item) {
 }
 
 @Composable
-fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?) {
+fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot: Slot?) {
+    var slot by rememberSaveable { mutableStateOf(entry?.slot ?: replaces?.slot ?: initialSlot) }
     var editing by rememberSaveable { mutableStateOf(entry != null) }
     var input by rememberSaveable { mutableStateOf("") }
     var foodId by rememberSaveable { mutableStateOf(entry?.source) }
@@ -181,7 +182,7 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?) {
     }
     val saved = s.journal.savedRecipes.firstOrNull { it.source == savedSource && it.usable }
     SheetTitle(if (entry == null) "Add other food" else "Edit food", s)
-    Detail(date(day, "EEEE, d MMM yyyy"))
+    MealDestination(day, slot, replaces == null) { slot = it }
     if (replaces != null) Note("Logging this food will mark ${replaces.name} as skipped. You can restore it in Meals.")
     val selection = Foods.all.find { it.sourceLabel() == foodId }
     if (!editing) {
@@ -207,7 +208,7 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?) {
                 RoundAction("Edit ${recipe.recipe.name}", Glyph.SETTINGS, plain = true) { builder = recipe.recipe.id }
             }
         }
-        val recent = s.journal.items.asReversed().filter { it.slot == null }.distinctBy { it.name }.take(4)
+        val recent = s.journal.items.asReversed().filter { it.recipeId == null && it.status == Status.LOGGED }.distinctBy { it.name }.take(4)
         if (recent.isNotEmpty() && input.isBlank()) {
             Eyebrow("Recently logged")
             recent.forEach { item ->
@@ -265,6 +266,8 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?) {
     val valid = name.isNotBlank() && qty != null && qty > 0 && qty <= (if (selection == null) 100.0 else 10000.0)
         && kcal != null && kcal in 0.0..50000.0 && (grams != null && grams in 0.0..10000.0 || protein.isEmpty())
     val result = if (valid) Item(id, day, name.trim(), kcal!!, grams, qty!!,
+        slot = slot, portionLabel = if (selection != null && unit != PortionUnit.GRAMS) "$amount ${unit.label}"
+            else entry?.portionLabel?.takeIf { qty == entry.amount },
         source = saved?.source ?: selection?.sourceLabel() ?: foodId ?: "Manual entry", grams = selection != null) else null
     if (result != null && nutrition(result, p).isNotBlank()) Note(nutrition(result, p))
     if (result == null) Detail("Enter a food, calorie value and positive amount.")
@@ -274,5 +277,26 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?) {
     if (entry != null) ConfirmRemove("Delete entry") { s.vm.remove(entry); s.show(null) }
     else TextButton({ editing = false; calories = ""; protein = ""; foodId = null; savedSource = null }) {
         Text("Choose another food")
+    }
+}
+
+@Composable
+private fun MealDestination(day: Long, slot: Slot?, editable: Boolean, select: (Slot?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Detail(date(day, "EEE, d MMM yyyy"), Modifier.weight(1f))
+        Box {
+            if (editable) {
+                OutlinedButton({ open = true }) { Text((slot?.title ?: "Other") + "  ▾") }
+                DropdownMenu(open, { open = false }) {
+                    (Slot.entries + listOf(null)).forEach { option ->
+                        DropdownMenuItem(text = { Text(option?.title ?: "Other") }, onClick = {
+                            select(option)
+                            open = false
+                        })
+                    }
+                }
+            } else Text(slot?.title ?: "Other")
+        }
     }
 }

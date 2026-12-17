@@ -40,17 +40,18 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.*
 
 enum class DialogType { MEAL, SWAP, FOOD, WEIGHT, DELETE }
-data class Panel(val type: DialogType, val day: Long, val itemId: String? = null, val replacesId: String? = null) : java.io.Serializable
+data class Panel(val type: DialogType, val day: Long, val itemId: String? = null, val replacesId: String? = null, val slot: Slot? = null) : java.io.Serializable
 class Session(
     val journal: Journal, val vm: DiaryViewModel,
     val show: (Panel?) -> Unit, val plan: (Long) -> Unit, val settings: () -> Unit
 ) {
     val profile get() = requireNotNull(journal.profile)
     val today get() = journal.today
-    fun meal(item: Item) = show(Panel(if (item.slot == null) DialogType.FOOD else DialogType.MEAL, item.day, item.id))
+    fun meal(item: Item) = show(Panel(if (item.recipeId == null) DialogType.FOOD else DialogType.MEAL, item.day, item.id))
     fun swap(item: Item) = show(Panel(DialogType.SWAP, item.day, item.id))
     fun weigh(day: Long) = show(Panel(DialogType.WEIGHT, day))
-    fun food(day: Long) = show(Panel(DialogType.FOOD, day))
+    fun food(day: Long, slot: Slot? = journal.on(day).firstOrNull { it.status == Status.PLANNED }?.slot) =
+        show(Panel(DialogType.FOOD, day, slot = slot))
 }
 
 @Composable
@@ -152,7 +153,7 @@ private fun AppContent(data: Journal, vm: DiaryViewModel, busy: Boolean) {
                     Column(Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
                         .padding(start = 22.dp, end = 22.dp, bottom = 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         when (p.type) {
-                            DialogType.FOOD -> FoodEditor(session, p.day, entry, data.items.find { it.id == p.replacesId })
+                            DialogType.FOOD -> FoodEditor(session, p.day, entry, data.items.find { it.id == p.replacesId }, p.slot)
                             DialogType.WEIGHT -> WeightEditor(session, p.day)
                             DialogType.MEAL -> entry?.let { MealEditor(session, it) }
                             DialogType.SWAP -> entry?.let { SwapEditor(session, it) }
@@ -174,8 +175,9 @@ private fun Today(s: Session) {
     val target = p.target
     val logged = items.count { it.status == Status.LOGGED }
     val showMeals = p.hideCalories || target == null
-    val totalMeals = items.count { it.slot != null && it.status != Status.SKIPPED }
-    val loggedMeals = items.count { it.slot != null && it.status == Status.LOGGED }
+    val active = items.filter { it.slot != null && it.status != Status.SKIPPED }.groupBy { it.slot }
+    val totalMeals = active.size
+    val loggedMeals = active.values.count { group -> group.all { it.status == Status.LOGGED } }
     val ratio = if (showMeals) loggedMeals.toFloat() / totalMeals.coerceAtLeast(1) else eaten.toFloat() / target!!
     val left = target?.minus(eaten)
     val big = when {
@@ -312,31 +314,46 @@ private fun Meals(s: Session, day: Long, select: (Long) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (past && items.none { it.status == Status.LOGGED }) Note("No food logged on this date.")
         if (!past) {
-            val missing = Slot.entries.filter { slot -> items.none { it.slot == slot } }
+            val missing = s.journal.missing(day)
             if (missing.isNotEmpty()) Note("No matching recipes for ${missing.joinToString { it.title.lowercase() }}. Your filters are still active.")
         }
-        items.filter { !past || it.status == Status.LOGGED }.forEach { item ->
-            val status = when {
-                item.status == Status.LOGGED -> "Logged"
-                item.status == Status.SKIPPED -> "Skipped"
-                item.pinned -> "Pinned"
-                else -> null
-            }
-            val label = listOfNotNull(item.slot?.title ?: "Other", status).joinToString(" · ")
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(colors.surfaceContainer)
-                .clickable { s.meal(item) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                item.recipe()?.let { RecipeArt(it, Modifier.size(56.dp)) }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Eyebrow(label, if (item.status == Status.LOGGED) colors.secondary else colors.tertiary)
-                    Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp)
-                    val meta = if (item.status == Status.PLANNED) "${item.recipe()?.minutes} min" else amount(item)
-                    Detail(listOfNotNull(if (p.hideCalories) null else "${number(item.calories())} kcal", meta).joinToString(" · "))
+        val visible = items.filter { !past || it.status == Status.LOGGED }
+        visible.groupBy { it.slot }.values.forEach { members ->
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(colors.surfaceContainer)) {
+                members.forEachIndexed { index, item ->
+                    if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant)
+                    MealRow(s, item, index == 0 && day <= s.today)
                 }
-                if (item.status == Status.PLANNED) RoundAction("Swap ${item.slot?.title}", Glyph.SWAP) { s.swap(item) }
-                else Symbol(if (item.status == Status.LOGGED) Glyph.CHECK else Glyph.ARROW, color = colors.secondary)
             }
         }
         if (day <= s.today) Secondary("Add other food", Modifier.fillMaxWidth(), Glyph.PLUS) { s.food(day) }
+    }
+}
+
+@Composable
+private fun MealRow(s: Session, item: Item, canAdd: Boolean) {
+    val p = s.profile
+    val status = when {
+        item.status == Status.LOGGED -> "Logged"
+        item.status == Status.SKIPPED -> "Skipped"
+        item.pinned -> "Pinned"
+        else -> null
+    }
+    val label = listOfNotNull(item.slot?.title ?: "Other", status).joinToString(" · ")
+    Row(Modifier.fillMaxWidth()
+        .clickable { s.meal(item) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        item.recipe()?.let { RecipeArt(it, Modifier.size(56.dp)) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Eyebrow(label, if (item.status == Status.LOGGED) colors.secondary else colors.tertiary)
+            Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp)
+            val meta = if (item.status == Status.PLANNED) "${item.recipe()?.minutes} min" else amount(item)
+            Detail(listOfNotNull(if (p.hideCalories) null else "${number(item.calories())} kcal", meta).joinToString(" · "))
+        }
+        if (item.status == Status.PLANNED) RoundAction("Swap ${item.slot?.title}", Glyph.SWAP) { s.swap(item) }
+        else Symbol(if (item.status == Status.LOGGED) Glyph.CHECK else Glyph.ARROW, color = colors.secondary)
+        if (canAdd) RoundAction("Add to ${item.slot?.title ?: "Other"}", Glyph.PLUS, plain = true) {
+            s.food(item.day, item.slot)
+        }
     }
 }
