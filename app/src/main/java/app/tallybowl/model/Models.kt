@@ -76,7 +76,9 @@ data class Item(
     val pinned: Boolean = false,
     val source: String = "Manual entry",
     val grams: Boolean = false,
-    val portionLabel: String? = null
+    val portionLabel: String? = null,
+    val personalFoodId: String? = null,
+    val servingName: String? = null
 ) {
     fun calories() = kcal * amount
     fun proteinGrams() = protein?.times(amount)
@@ -90,7 +92,8 @@ data class Journal(
     val items: List<Item>,
     val weights: List<Measurement>,
     val savedRecipes: List<RecipeWithIngredients> = emptyList(),
-    val groups: List<MealGroup> = emptyList()
+    val groups: List<MealGroup> = emptyList(),
+    val personalFoods: List<PersonalFood> = emptyList()
 ) {
     fun on(day: Long) = items.filter { it.day == day }.sortedBy { it.slot?.ordinal ?: 4 }
     fun missing(day: Long) = Slot.entries.filter { slot ->

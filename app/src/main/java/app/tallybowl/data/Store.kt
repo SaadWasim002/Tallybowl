@@ -26,6 +26,9 @@ interface DiaryDao {
     @Query("SELECT * FROM SavedRecipe ORDER BY name COLLATE NOCASE, id") fun savedRecipes(): List<RecipeWithIngredients>
     @Query("SELECT * FROM MealGroup") fun groups(): List<MealGroup>
     @Query("SELECT * FROM MealGroup WHERE day = :day") fun groups(day: Long): List<MealGroup>
+    @Query("SELECT * FROM PersonalFood ORDER BY name COLLATE NOCASE, id") fun personalFoods(): List<PersonalFood>
+    @Upsert fun put(food: PersonalFood)
+    @Query("DELETE FROM PersonalFood WHERE id = :id") fun removeFood(id: String)
     @Upsert fun put(group: MealGroup)
     @Upsert fun put(profile: Profile)
     @Upsert fun put(plan: DayPlan)
@@ -40,7 +43,7 @@ interface DiaryDao {
 }
 
 @Database(entities = [Profile::class, Item::class, DayPlan::class, Measurement::class,
-    SavedRecipe::class, SavedIngredient::class, MealGroup::class], version = 4)
+    SavedRecipe::class, SavedIngredient::class, MealGroup::class, PersonalFood::class], version = 5)
 abstract class DiaryDatabase : RoomDatabase() {
     abstract fun diary(): DiaryDao
     companion object {
@@ -77,9 +80,23 @@ abstract class DiaryDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE Item ADD COLUMN personalFoodId TEXT")
+                db.execSQL("ALTER TABLE Item ADD COLUMN servingName TEXT")
+                db.execSQL("""
+                    CREATE TABLE PersonalFood (
+                        id TEXT NOT NULL PRIMARY KEY, name TEXT NOT NULL, kcal REAL NOT NULL,
+                        protein REAL, per100g INTEGER NOT NULL, serving TEXT NOT NULL, servingGrams REAL,
+                        brand TEXT NOT NULL, allergens TEXT NOT NULL, photo TEXT
+                    )
+                """.trimIndent())
+            }
+        }
+
         fun open(context: Context) = Room.databaseBuilder(
             context.applicationContext, DiaryDatabase::class.java, "tallybowl.db"
-        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+        ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
     }
 }
 
@@ -99,8 +116,17 @@ class Store(private val database: DiaryDatabase) {
                     plan(profile, date, regenerate)
                 }
             }
-            Journal(today, profile, dao.days(), dao.entries(), dao.weights(), dao.savedRecipes(), dao.groups())
+            Journal(today, profile, dao.days(), dao.entries(), dao.weights(), dao.savedRecipes(), dao.groups(), dao.personalFoods())
         })
+
+    fun saveFood(today: Long, food: PersonalFood, log: Item? = null, replaces: Item? = null) = update(today) {
+        require(food.valid)
+        put(food)
+        if (log != null) {
+            require(log == food.log(log.id, log.day, log.slot, log.amount, log.grams))
+            record(today, log, replaces)
+        }
+    }
 
     fun saveItem(today: Long, item: Item, replaces: Item? = null) = update(today) {
         record(today, item, replaces)
@@ -176,7 +202,7 @@ fun Journal.writeCsv(out: Writer) {
         val unit = if (it.grams) "g" else "serving"
         out.appendLine("${LocalDate.ofEpochDay(it.day)},Food,${cell(it.name)},${it.amount},$unit," +
             "${it.calories()},${it.proteinGrams() ?: ""},,${cell(it.source)},${cell(it.slot?.title ?: "Other")}," +
-            cell(it.portionLabel ?: "${it.amount} $unit"))
+            cell(it.portionLabel ?: "${it.amount} ${it.servingName ?: unit}"))
     }
     weights.forEach { out.appendLine("${LocalDate.ofEpochDay(it.day)},Weight,,,,,,${it.kg},,,") }
 }

@@ -69,7 +69,7 @@ class StoreTest {
     }
 
     @Test fun upgradeKeepsDiaryAndExistingTarget() {
-        for (version in 1..3) checkUpgrade(version)
+        for (version in 1..4) checkUpgrade(version)
     }
 
     private fun checkUpgrade(version: Int) {
@@ -103,10 +103,14 @@ class StoreTest {
                            ('20700-LUNCH',20700,'Skipped',350,1,'SKIPPED',0,'Recipe',0,'LUNCH','old'),
                            ('20699-DINNER',20699,'Yesterday',400,0.5,'LOGGED',0,'Recipe',0,'DINNER','old')
                 """.trimIndent())
+                if (version == 4) Slot.entries.forEach {
+                    old.execSQL("INSERT INTO MealGroup VALUES (20699, ?, 'AUTOMATIC')", arrayOf(it.name))
+                }
                 old.version = version
             }
             val db = Room.databaseBuilder(context, DiaryDatabase::class.java, name)
-                .addMigrations(DiaryDatabase.MIGRATION_1_2, DiaryDatabase.MIGRATION_2_3, DiaryDatabase.MIGRATION_3_4).allowMainThreadQueries().build()
+                .addMigrations(DiaryDatabase.MIGRATION_1_2, DiaryDatabase.MIGRATION_2_3, DiaryDatabase.MIGRATION_3_4,
+                    DiaryDatabase.MIGRATION_4_5).allowMainThreadQueries().build()
             try {
                 val diary = Store(db).update(20700)
                 val profile = requireNotNull(diary.profile)
@@ -130,6 +134,46 @@ class StoreTest {
         } finally {
             context.deleteDatabase(name)
         }
+    }
+
+    @Test fun libraryPersistenceAndAtomicLogging() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dbName = "foods-test.db"
+        context.deleteDatabase(dbName)
+        fun open() = Room.databaseBuilder(context, DiaryDatabase::class.java, dbName).allowMainThreadQueries().build()
+        val day = 20700L
+        val food = PersonalFood("p", "Home bread", 220.0, null, true, "1 slice", 50.0)
+        val log = food.log("first", day, Slot.LUNCH, 1.5, false)
+        assertEquals(165.0, log.calories(), .0001)
+        assertNull(log.proteinGrams())
+        val byGram = food.copy(per100g = false, kcal = 110.0, protein = 0.0)
+            .log("equivalent", day, Slot.LUNCH, 75.0, true)
+        assertEquals(log.calories(), byGram.calories(), .0001)
+        assertEquals(0.0, byGram.proteinGrams())
+        assertTrue(runCatching { food.copy(servingGrams = null).log("invalid", day, null, 1.0, false) }.isFailure)
+        fun withDatabase(block: (Store) -> Unit) {
+            val db = open()
+            try { block(Store(db)) } finally { db.close() }
+        }
+        withDatabase { store ->
+            store.update(day) { put(Profile()) }
+            val saved = store.saveFood(day, food)
+            assertEquals(0.0, saved.on(day).eaten(), 0.0)
+            assertTrue(runCatching {
+                store.saveFood(day, food.copy(name = "Changed"), log.copy(day = day + 1))
+            }.isFailure)
+        }
+        withDatabase { store ->
+            assertEquals(food, store.update(day).personalFoods.single())
+            repeat(2) { store.saveFood(day, food, log) }
+            val edited = store.saveFood(day, food.copy(name = "More bread", kcal = 500.0))
+            assertEquals(165.0, edited.on(day).eaten(), .0001)
+            val deleted = store.update(day) { removeFood(food.id) }
+            assertEquals(log, deleted.items.single { it.personalFoodId == food.id })
+            store.erase()
+            assertTrue(store.update(day).personalFoods.isEmpty())
+        }
+        context.deleteDatabase(dbName)
     }
 
     @Test fun groupedSidesSurviveSwapAndReplanning() {
