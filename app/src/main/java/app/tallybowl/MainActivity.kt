@@ -124,22 +124,12 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         store.update(today) { removeRecipe(id) }
     }
 
-    fun save(item: Item, replaces: Item? = null) = runChange {
-        val now = today
-        store.update(now) {
-            require(item.amount > 0 && item.amount.isFinite() && item.kcal.isFinite() && item.kcal >= 0)
-            require(item.status != Status.LOGGED || item.day <= now)
-            if (replaces != null) {
-                require(item.slot == null && replaces.day == item.day && replaces.status == Status.PLANNED)
-                val current = entries(item.day).find { it.id == replaces.id }
-                if (current?.status == Status.PLANNED) put(current.copy(status = Status.SKIPPED))
-            }
-            put(item)
-        }
+    fun save(item: Item, replaces: Item? = null, onSaved: () -> Unit = {}) = runChange(onSaved) {
+        store.saveItem(today, item, replaces)
     }
     fun remove(item: Item) = runChange {
         store.update(today) {
-            if (item.slot == null) remove(item.id)
+            if (item.recipeId == null) remove(item.id)
             else put(item.copy(status = Status.PLANNED, amount = 1.0))
         }
     }

@@ -69,9 +69,13 @@ class StoreTest {
     }
 
     @Test fun upgradeKeepsDiaryAndExistingTarget() {
+        for (version in 1..3) checkUpgrade(version)
+    }
+
+    private fun checkUpgrade(version: Int) {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "diary-upgrade-test.db"
-        val schema = JSONObject(File("schemas/app.tallybowl.data.DiaryDatabase/1.json").readText())
+        val schema = JSONObject(File("schemas/app.tallybowl.data.DiaryDatabase/$version.json").readText())
             .getJSONObject("database")
         context.deleteDatabase(name)
         try {
@@ -92,10 +96,17 @@ class StoreTest {
                     INSERT INTO Item (id, day, name, kcal, amount, status, pinned, source, grams)
                     VALUES ('old-food', 20699, 'Chai', 120, 1, 'LOGGED', 0, 'Manual entry', 0)
                 """.trimIndent())
-                old.version = 1
+                old.execSQL("INSERT INTO DayPlan VALUES (20700,2200)")
+                old.execSQL("""
+                    INSERT INTO Item (id, day, name, kcal, amount, status, pinned, source, grams, slot, recipeId)
+                    VALUES ('20700-BREAKFAST',20700,'Berry overnight oats',200,1.5,'PLANNED',1,'Recipe',0,'BREAKFAST','berry'),
+                           ('20700-LUNCH',20700,'Skipped',350,1,'SKIPPED',0,'Recipe',0,'LUNCH','old'),
+                           ('20699-DINNER',20699,'Yesterday',400,0.5,'LOGGED',0,'Recipe',0,'DINNER','old')
+                """.trimIndent())
+                old.version = version
             }
             val db = Room.databaseBuilder(context, DiaryDatabase::class.java, name)
-                .addMigrations(DiaryDatabase.MIGRATION_1_2, DiaryDatabase.MIGRATION_2_3).allowMainThreadQueries().build()
+                .addMigrations(DiaryDatabase.MIGRATION_1_2, DiaryDatabase.MIGRATION_2_3, DiaryDatabase.MIGRATION_3_4).allowMainThreadQueries().build()
             try {
                 val diary = Store(db).update(20700)
                 val profile = requireNotNull(diary.profile)
@@ -106,12 +117,54 @@ class StoreTest {
                 assertNull(profile.targetSource)
                 assertNull(profile.goalWeightKg)
                 assertEquals(72.5, diary.latest()?.kg)
-                assertEquals(120.0, diary.on(20699).eaten(), 0.0)
+                assertEquals(320.0, diary.on(20699).eaten(), 0.0)
+                assertNull(diary.items.single { it.id == "old-food" }.slot)
+                assertEquals(Slot.DINNER, diary.items.single { it.id == "20699-DINNER" }.slot)
+                assertEquals(4, diary.groups.count { it.day == 20699L })
+                assertEquals(1.5, diary.on(20700).first().amount, 0.0)
+                assertTrue(diary.on(20700).first().pinned)
+                assertEquals(Status.SKIPPED, diary.on(20700)[1].status)
             } finally {
                 db.close()
             }
         } finally {
             context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun groupedSidesSurviveSwapAndReplanning() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, DiaryDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val store = Store(db)
+            val day = 20700L
+            val profile = Profile()
+            val first = store.update(day) { put(profile) }.on(day).first()
+            val side = Item("side", day, "Toast", 80.0, null, slot = Slot.BREAKFAST)
+            store.saveItem(day, side)
+            val swap = Planner.suggest(day, Slot.BREAKFAST, profile, swap = first).first()
+            assertEquals(first.id, swap.id)
+            val revised = store.saveItem(day, swap)
+            assertEquals(2, revised.on(day).count { it.slot == Slot.BREAKFAST })
+            val drink = side.copy(id = "drink", name = "Chai", kcal = 60.0, portionLabel = "1 cup")
+            val log = store.saveItem(day, drink, swap)
+            assertEquals(Status.SKIPPED, log.items.single { it.id == swap.id }.status)
+            assertEquals(140.0, log.on(day).eaten(), 0.0)
+            val csv = java.io.StringWriter().also { log.writeCsv(it) }.toString()
+            assertTrue(csv.contains("\"Breakfast\",\"1 cup\""))
+            store.saveItem(day, side.copy(slot = null))
+            val updated = store.update(day) {
+                put(MealGroup(day, Slot.LUNCH, PlanMode.EMPTY))
+                remove(log.on(day).single { it.slot == Slot.LUNCH }.id)
+                put(MealGroup(day, Slot.DINNER, PlanMode.CUSTOM))
+                put(profile.copy(target = 2300))
+            }
+            assertEquals(140.0, updated.on(day).eaten(), 0.0)
+            assertTrue(updated.on(day).none { it.slot == Slot.LUNCH })
+            assertTrue(updated.missing(day).isEmpty())
+            assertEquals(log.on(day).single { it.slot == Slot.DINNER }, updated.on(day).single { it.slot == Slot.DINNER })
+        } finally {
+            db.close()
         }
     }
 
