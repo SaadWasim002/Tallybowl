@@ -2,6 +2,7 @@ package app.tallybowl.model
 
 import androidx.room.Entity
 import androidx.room.PrimaryKey
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.round
 
@@ -55,8 +56,12 @@ data class Measurement(@PrimaryKey val day: Long, val kg: Double)
 @Entity
 data class DayPlan(@PrimaryKey val day: Long, val target: Int?)
 
-// A suggested slot has a stable ID per day. Logging changes that row, keeping its nutrient snapshot.
-// Extra foods use a distinct UUID so that multiple portions of the same food are possible.
+enum class PlanMode { AUTOMATIC, CUSTOM, EMPTY }
+
+@Entity(primaryKeys = ["day", "slot"])
+data class MealGroup(val day: Long, val slot: Slot, val mode: PlanMode = PlanMode.AUTOMATIC)
+
+// IDs are opaque, including IDs from older diaries. A null slot denotes Other.
 @Entity
 data class Item(
     @PrimaryKey val id: String,
@@ -70,7 +75,10 @@ data class Item(
     val status: Status = Status.LOGGED,
     val pinned: Boolean = false,
     val source: String = "Manual entry",
-    val grams: Boolean = false
+    val grams: Boolean = false,
+    val portionLabel: String? = null,
+    val personalFoodId: String? = null,
+    val servingName: String? = null
 ) {
     fun calories() = kcal * amount
     fun proteinGrams() = protein?.times(amount)
@@ -83,9 +91,15 @@ data class Journal(
     val days: List<DayPlan>,
     val items: List<Item>,
     val weights: List<Measurement>,
-    val savedRecipes: List<RecipeWithIngredients> = emptyList()
+    val savedRecipes: List<RecipeWithIngredients> = emptyList(),
+    val groups: List<MealGroup> = emptyList(),
+    val personalFoods: List<PersonalFood> = emptyList()
 ) {
     fun on(day: Long) = items.filter { it.day == day }.sortedBy { it.slot?.ordinal ?: 4 }
+    fun missing(day: Long) = Slot.entries.filter { slot ->
+        items.none { it.day == day && it.slot == slot } &&
+            groups.none { it.day == day && it.slot == slot && it.mode != PlanMode.AUTOMATIC }
+    }
     fun latest() = weights.lastOrNull { it.day <= today }
 }
 
@@ -137,7 +151,7 @@ object Planner {
         val target = swap?.calories() ?: profile.target?.let { it * slot.share }
         return (eligible.drop(rotation) + eligible.take(rotation)).map { recipe ->
             val portion = target?.let { (round(it / recipe.kcal * 4) / 4).coerceIn(.5, 2.0) } ?: 1.0
-            Item("$day-${slot.name}", day, recipe.name, recipe.kcal, recipe.protein, portion, recipe.id,
+            Item(swap?.id ?: UUID.randomUUID().toString(), day, recipe.name, recipe.kcal, recipe.protein, portion, recipe.id,
                 slot, Status.PLANNED, source = RECIPE_SOURCE)
         }.sortedBy { item ->
             val deviation = if (target == null) 0.0 else abs(item.calories() - target) / target

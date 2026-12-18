@@ -30,11 +30,13 @@
   <a href="Tallybowl.pdf">Illustrated brief</a>
 </p>
 
+This branch includes phases 1 and 2 of the [v0.4 plan](docs/QUICK_ADD_PLAN.md). The download above is the previous v0.3 prerelease.
+
 ## A day with Tallybowl
 
 | Screen | What you can do |
 | --- | --- |
-| **Today** | See the next suggested dish, adjust the serving and log it. If you ate something different, choose **I ate something else** to skip the suggestion and record your food. |
+| **Today** | See the next suggested dish, adjust the serving and log it. Use **Choose a different meal** to skip the suggestion and record what you ate. |
 | **Meals** | Plan today and tomorrow. Compare swaps by prep time, calories and protein. Pin a meal, save a favourite, check ingredients or edit a past entry. |
 | **Progress** | Log weight in kg or lb and explore 7, 30 and 90 days. Compare weekly averages once both weeks have at least three recorded days. |
 
@@ -49,7 +51,10 @@ Use **Settings** to edit your plan, change kg or lb, hide measurements, or manag
 ### Everyday logging
 
 - **Reminders** in Settings lets you pick a local time for each meal and for weigh-ins. Reminders start off and use private, generic Android notifications. Delivery may be delayed by Android.
-- **Add other food → New recipe** saves a recipe with catalogue ingredients, a serving yield and optional preparation notes. Log it from **My recipes**. Editing or deleting a recipe keeps the original nutrition values in past entries.
+- Tap **+** beside a meal to add a side or drink. Change the meal in the food editor to move an entry. Earlier unassigned foods appear under **Other**.
+- **Add food → Create food** saves your own nutrition values per serving or per 100 g. Add a serving weight to use both units. **Save food** adds it to **My foods**. **Save & log** also records a portion in the selected meal.
+- **Add photo** opens the camera or gallery. Drag, zoom or rotate inside the circular preview, then tap **Use photo**. Edit a saved food to adjust, replace or remove its picture. Photos stay on the device and are excluded from CSV exports.
+- **Add food → Create recipe** saves a recipe with catalogue ingredients, a serving yield and optional preparation notes. Log it from **My recipes**. Editing or deleting a recipe keeps the original nutrition values in past entries.
 - Food and ingredient amounts support grams, plus cups, tablespoons or teaspoons for items with a reference weight for that measure.
 
 The catalogue has **60 recipes and 81 foods**, with 15 recipes in each meal slot. Search by ingredient, log a weight in grams or enter values from a package. [Food data and estimates](FOOD_DATA.md) explains serving calculations, sources and filter coverage.
@@ -58,7 +63,7 @@ The catalogue has **60 recipes and 81 foods**, with 15 recipes in each meal slot
 
 ### Your data
 
-The app works offline without an account or internet permission. It stores entries in a local Room database and disables Android backup. You can hide weight or calories, export your confirmed food and weight records to CSV, or delete all app data in settings. A CSV is a readable record. The app cannot import it to restore a diary.
+The app works offline without an account or internet permission. It stores entries in a local Room database and disables Android backup. You can hide weight or calories, export your confirmed food and weight records to CSV, or delete all app data in settings. CSV exports include the meal and portion for each logged food. A CSV is a readable record. The app cannot import it to restore a diary.
 
 ## Build and run
 

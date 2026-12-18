@@ -23,6 +23,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 open class TallybowlApp : Application() {
+    open val foodPhotos by lazy { FoodPhotos(this) }
     open val database by lazy { DiaryDatabase.open(this) }
 }
 
@@ -94,7 +95,30 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun refresh() = runChange { store.update(today) }
+    private val photos = (app as TallybowlApp).foodPhotos
+    private var cleaned = false
+
+    fun refresh() = runChange {
+        store.update(today).also { journal ->
+            if (!cleaned) {
+                photos.cleanup(journal.personalFoods.mapNotNull { it.photo }.toSet())
+                cleaned = true
+            }
+        }
+    }
+
+    fun saveFood(food: PersonalFood, log: Item?, replaces: Item?, onSaved: () -> Unit) = runChange(onSaved) {
+        val old = state.value.journal?.personalFoods?.find { it.id == food.id }?.photo
+        if (food.photo != null && food.photo != old) require(photos.complete(food.photo))
+        store.saveFood(today, food, log, replaces).also {
+            if (old != null && old != food.photo) photos.remove(old)
+        }
+    }
+
+    fun deleteFood(food: PersonalFood, onSaved: () -> Unit) = runChange(onSaved) {
+        store.update(today) { removeFood(food.id) }.also { food.photo?.let(photos::remove) }
+    }
+
     fun finishSetup(profile: Profile, firstWeightKg: Double?) = runChange {
         val date = today
         store.update(date) {
@@ -124,22 +148,12 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         store.update(today) { removeRecipe(id) }
     }
 
-    fun save(item: Item, replaces: Item? = null) = runChange {
-        val now = today
-        store.update(now) {
-            require(item.amount > 0 && item.amount.isFinite() && item.kcal.isFinite() && item.kcal >= 0)
-            require(item.status != Status.LOGGED || item.day <= now)
-            if (replaces != null) {
-                require(item.slot == null && replaces.day == item.day && replaces.status == Status.PLANNED)
-                val current = entries(item.day).find { it.id == replaces.id }
-                if (current?.status == Status.PLANNED) put(current.copy(status = Status.SKIPPED))
-            }
-            put(item)
-        }
+    fun save(item: Item, replaces: Item? = null, onSaved: () -> Unit = {}) = runChange(onSaved) {
+        store.saveItem(today, item, replaces)
     }
     fun remove(item: Item) = runChange {
         store.update(today) {
-            if (item.slot == null) remove(item.id)
+            if (item.recipeId == null) remove(item.id)
             else put(item.copy(status = Status.PLANNED, amount = 1.0))
         }
     }
@@ -156,6 +170,7 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun erase() = runChange {
         store.erase()
+        photos.erase()
         ReminderSchedule(getApplication()).clear()
         store.update(today)
     }
