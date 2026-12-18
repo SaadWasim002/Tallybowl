@@ -30,7 +30,7 @@ internal fun DayPlanEditor(s: Session, day: Long, copyToday: Boolean, initialSlo
     var review by rememberSaveable { mutableStateOf(copyToday) }
     var copy by rememberSaveable { mutableStateOf(false) }
     var discarded by rememberSaveable { mutableStateOf(false) }
-    var reviewed by rememberSaveable { mutableStateOf(arrayListOf<String>()) }
+    var reviewed by rememberSaveable { mutableStateOf<List<String>>(emptyList()) }
     val scroll = rememberScrollState()
     val meal = draft.meals.first { it.slot == selected }
     val needsReview = draft.changed.flatMap { it.items }.filter { it.fit(s.journal) == FoodFit.REVIEW }
@@ -108,7 +108,7 @@ internal fun DayPlanEditor(s: Session, day: Long, copyToday: Boolean, initialSlo
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         val checked = needsReview.all { it.id in reviewed }
                                         Checkbox(checked, { ok ->
-                                            reviewed = if (ok) ArrayList(needsReview.map { it.id }) else arrayListOf()
+                                            reviewed = if (ok) needsReview.map { it.id } else emptyList()
                                         }, Modifier.semanticsLabel("I checked these ingredients"))
                                         Text("I checked these ingredients")
                                     }

@@ -131,16 +131,19 @@ private fun CropEditor(photos: FoodPhotos, key: String, finish: (String?) -> Uni
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(key) {
-        try {
-            val (image, initial) = withContext(Dispatchers.IO) { photos.source(key) to photos.crop(key) }
-            if (crop == null) crop = initial
-            bitmap = image
-        } catch (_: Exception) {
-            error = "This photo is unavailable. Cancel and select another image."
-        }
-    }
     Dialog({ if (!saving) finish(null) }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        // Start loading once the dialog is observing the photo and crop state.
+        LaunchedEffect(key) {
+            try {
+                val (image, initial) = withContext(Dispatchers.IO) { photos.source(key) to photos.crop(key) }
+                if (crop == null) crop = initial
+                bitmap = image
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                error = "This photo is unavailable. Cancel and select another image."
+            }
+        }
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
