@@ -181,7 +181,18 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
     val foods = s.journal.personalFoods
     val query = input.trim()
     LaunchedEffect(builder, personalEditor, personalId, recipeId, catalogueId, recentId, builtInId, mealId) { scroll.scrollTo(0) }
-    builder?.let { RecipeBuilder(s, it) { builder = null }; return }
+    builder?.let { recipeKey ->
+        val template = Foods.all.find { it.sourceLabel() == catalogueId }?.personalVersion(recipeKey)
+            ?: recipesById[builtInId]?.personalVersion(recipeKey)
+        RecipeBuilder(s, recipeKey, template) {
+            builder = null
+            catalogueId = null
+            builtInId = null
+            input = ""
+            tab = 0
+        }
+        return
+    }
     personalEditor?.let {
         PersonalFoodForm(s, it, query, day, slot, replaces, id, addItem) {
             personalEditor = null
@@ -209,9 +220,11 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
         val mine = foods.filter { visible(FoodKind.PERSONAL_FOOD, it.id) &&
             (it.name.contains(query, true) || it.brand.contains(query, true)) }
         val recipes = s.journal.savedRecipes.filter { visible(FoodKind.PERSONAL_RECIPE, it.recipe.id) && it.recipe.name.contains(query, true) }
-        val matches = Foods.all.filter { visible(FoodKind.CATALOGUE, it.source) && (query.isBlank() || it.matchesIngredient(query)) }
+        val matches = Foods.search(query).filter { visible(FoodKind.CATALOGUE, it.source) }
         val builtIns = catalog.filter { (tab == 1 || query.isNotBlank() || addToPlan != null) &&
-            visible(FoodKind.BUILT_IN_RECIPE, it.id) && it.name.contains(query, true) }
+            visible(FoodKind.BUILT_IN_RECIPE, it.id) &&
+            (it.name.contains(query, true) || it.aliases.any { alias -> alias.contains(query, true) }) }
+            .sortedBy { if (it.name.equals(query, true) || it.aliases.any { alias -> alias.equals(query, true) }) 0 else 1 }
         val meals = s.journal.savedMeals.filter { it.meal.name.contains(query, true) &&
             (tab == 2 || visible(FoodKind.SAVED_MEAL, it.meal.id)) }
         val empty = mine.isEmpty() && recipes.isEmpty() && matches.isEmpty() && builtIns.isEmpty() && meals.isEmpty()
@@ -299,28 +312,23 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
                 }
             }
         }
+        val exact = if (query.isBlank()) emptyList() else matches.takeWhile { (it.searchRank(query) ?: 2) < 2 }
+        exact.forEach { food -> CatalogueRow(food, p) { catalogueId = food.sourceLabel() } }
         builtIns.forEach { recipe ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).clickable { builtInId = recipe.id }.padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     RecipeArt(recipe, Modifier.size(48.dp))
-                    Text(recipe.name, Modifier.weight(1f))
+                    Column(Modifier.weight(1f)) {
+                        Text(recipe.name)
+                        Detail("Meal · ${recipe.slot.title}")
+                    }
                 }
                 FavouriteButton(s, Favourite(FoodKind.BUILT_IN_RECIPE, recipe.id))
             }
         }
-        if (matches.isNotEmpty()) Eyebrow("Food catalogue")
-        matches.forEach { food ->
-            Row(Modifier.fillMaxWidth().clickable { catalogueId = food.sourceLabel() }.heightIn(min = 48.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(food.name, fontSize = 15.sp)
-                    if (!p.hideCalories) Detail("${number(food.kcal)} kcal per 100 g")
-                }
-                Symbol(Glyph.PLUS, 18, colors.primary)
-            }
-            HorizontalDivider(color = colors.outlineVariant)
-        }
+        if (matches.size > exact.size) Eyebrow("Food catalogue")
+        matches.drop(exact.size).forEach { food -> CatalogueRow(food, p) { catalogueId = food.sourceLabel() } }
         return
     }
     fun back() {
@@ -354,7 +362,11 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
             base.favourite()?.let { FavouriteButton(s, it) }
         }
         if (selection != null) {
-            Detail(selection.sourceLabel())
+            val batch = selection.preparation
+            if (batch == null) Detail(selection.sourceLabel()) else {
+                Detail("Estimated batch · ${batch.finishedGrams} g · ${batch.servings} portions")
+                Detail(batch.parts.joinToString(" · ") { (food, weight) -> "${food.name} $weight g" })
+            }
             if (selection.allergens.isNotEmpty()) Note("Contains ${selection.allergens.joinToString().lowercase()}.")
         }
         if (saved != null) {
@@ -363,7 +375,10 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
             val allergens = saved.allergens.toSortedSet()
             if (allergens.isNotEmpty()) Note("Contains ${allergens.joinToString().lowercase()}.")
         }
-        FoodPortion(s, base, selection, entry != null, replaces, addItem)
+        FoodPortion(s, base, selection, entry != null, replaces, addItem, snapshot == null)
+        if (snapshot == null && (selection?.measure != null || builtIn != null)) {
+            Secondary("Make my version", Modifier.fillMaxWidth()) { builder = newId() }
+        }
     }
     if (entry?.status == Status.PLANNED) {
         if (entry.day <= s.today) TextButton({
@@ -378,10 +393,29 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
 }
 
 @Composable
+private fun CatalogueRow(food: Food, profile: Profile, choose: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = choose).heightIn(min = 54.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(food.name, fontSize = 15.sp)
+            val measure = food.measure
+            val weight = measure?.grams ?: 100
+            val serving = measure?.let { "1 ${it.unit.singular} · $weight g" } ?: "100 g"
+            val energy = if (profile.hideCalories) "" else " · ${number(food.kcal * weight / 100)} kcal"
+            Detail(serving + energy)
+        }
+        Symbol(Glyph.PLUS, 18, colors.primary)
+    }
+    HorizontalDivider(color = colors.outlineVariant)
+}
+
+@Composable
 private fun FoodPortion(s: Session, base: Item, selection: Food?, editing: Boolean, replaces: Item?,
-                        addToPlan: ((Item) -> Unit)?) {
-    var quantity by rememberSaveable { mutableStateOf(portion(base.amount)) }
-    var unit by rememberSaveable { mutableStateOf(PortionUnit.GRAMS) }
+                        addToPlan: ((Item) -> Unit)?, fresh: Boolean) {
+    val reference = selection?.measure?.takeIf { fresh }
+    var quantity by rememberSaveable { mutableStateOf(if (reference == null) portion(base.amount) else "1") }
+    var unit by rememberSaveable { mutableStateOf(reference?.unit ?: PortionUnit.GRAMS) }
+    var weight by rememberSaveable(unit) { mutableStateOf(selection?.gramsPer(unit)?.let(::portion).orEmpty()) }
     var name by rememberSaveable { mutableStateOf(base.name) }
     var calories by rememberSaveable { mutableStateOf(portion(base.kcal)) }
     var protein by rememberSaveable { mutableStateOf(base.protein?.let(::portion).orEmpty()) }
@@ -394,15 +428,28 @@ private fun FoodPortion(s: Session, base: Item, selection: Food?, editing: Boole
     if (selection == null) {
         base.servingName?.let { Detail("One serving · $it") }
         Field(if (base.grams) "Amount (g)" else "Servings", quantity, numeric = true) { quantity = it }
-    } else PortionField(selection, unit, quantity, onUnit = { unit = it; quantity = "" }, onQuantity = { quantity = it })
-    val qty = if (unit == PortionUnit.GRAMS && quantity == portion(base.amount)) base.amount
-        else quantity.toDoubleOrNull()?.let { it * (selection?.gramsPer(unit) ?: 1.0) }
+    } else PortionField(selection, unit, quantity, onUnit = {
+        unit = it
+        quantity = if (selection.measure?.unit == it) "1" else ""
+    }, onQuantity = { quantity = it }, weight = weight, onWeight = { weight = it })
+    val qty = when {
+        unit == PortionUnit.GRAMS && quantity == portion(base.amount) -> base.amount
+        selection != null -> selection.convertToGrams(unit, quantity, weight)
+        else -> quantity.toDoubleOrNull()
+    }
     val kcal = if (calories == portion(base.kcal)) base.kcal else calories.toDoubleOrNull()
     val grams = if (protein == base.protein?.let(::portion).orEmpty()) base.protein else protein.toDoubleOrNull()
     val result = if (name.isNotBlank() && qty != null && qty > 0 && qty <= (if (base.grams) 10000.0 else 100.0) &&
         kcal != null && (!manual || kcal in 0.0..50000.0 && (protein.isBlank() || grams != null && grams in 0.0..10000.0)))
         base.copy(name = name.trim(), kcal = kcal, protein = grams, amount = qty,
-            portionLabel = if (unit != PortionUnit.GRAMS) "$quantity ${unit.label}" else base.portionLabel?.takeIf { qty == base.amount })
+            portionLabel = when {
+                unit == PortionUnit.GRAMS -> base.portionLabel?.takeIf { qty == base.amount }
+                selection?.measure?.unit == unit -> {
+                    val label = if (quantity.toDoubleOrNull() == 1.0) unit.singular else unit.label.lowercase()
+                    "${portion(quantity.toDouble())} $label · ${portion(qty)} g"
+                }
+                else -> "$quantity ${unit.label}"
+            })
     else null
     if (result != null) nutrition(result, s.profile).takeIf { it.isNotBlank() }?.let { Note(it) }
     val state by s.vm.state.collectAsStateWithLifecycle()

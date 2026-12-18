@@ -15,8 +15,9 @@ import java.io.Serializable
 private data class IngredientsDraft(val items: List<SavedIngredient>) : Serializable
 
 @Composable
-internal fun RecipeBuilder(s: Session, id: String, close: () -> Unit) {
-    val existing = s.journal.savedRecipes.firstOrNull { it.recipe.id == id }
+internal fun RecipeBuilder(s: Session, id: String, template: RecipeWithIngredients? = null, close: () -> Unit) {
+    val saved = s.journal.savedRecipes.firstOrNull { it.recipe.id == id }
+    val existing = saved ?: template
     var name by rememberSaveable(id) { mutableStateOf(existing?.recipe?.name.orEmpty()) }
     var servings by rememberSaveable(id) { mutableStateOf(existing?.recipe?.servings?.toString() ?: "1") }
     var directions by rememberSaveable(id) { mutableStateOf(existing?.recipe?.directions.orEmpty()) }
@@ -29,6 +30,7 @@ internal fun RecipeBuilder(s: Session, id: String, close: () -> Unit) {
     var quantity by rememberSaveable(id) { mutableStateOf("100") }
     var unit by rememberSaveable(id) { mutableStateOf(PortionUnit.GRAMS) }
     val selected = source?.let(Foods.bySource::get)
+    var portionWeight by rememberSaveable(source, unit) { mutableStateOf(selected?.gramsPer(unit)?.let(::portion).orEmpty()) }
     val personal = s.journal.personalFoods.find { "personal:${it.id}" == source }
     val count = servings.toIntOrNull()?.takeIf { it in 1..100 }
     val finished = weight.toDoubleOrNull()?.takeIf { it in .01..100_000.0 }
@@ -40,7 +42,7 @@ internal fun RecipeBuilder(s: Session, id: String, close: () -> Unit) {
     }
 
     BackHandler(onBack = close)
-    SheetTitle(if (existing == null) "Create recipe" else "Edit recipe", s, close)
+    SheetTitle(if (saved == null) "Create recipe" else "Edit recipe", s, close)
     FoodPhotoField(photo) { photo = it }
     Field("Recipe name", name) { name = it }
     Field("Servings in the whole recipe", servings, numeric = true) { servings = it }
@@ -69,8 +71,8 @@ internal fun RecipeBuilder(s: Session, id: String, close: () -> Unit) {
     }
     if (selected == null && personal == null) {
         Field("Find an ingredient", search) { search = it }
-        val matches = Foods.all.filter { search.isNotBlank() && it.matchesIngredient(search.trim()) &&
-            parts.none { part -> part.foodSource == it.source } }.take(8)
+        val matches = if (search.isBlank()) emptyList() else Foods.search(search)
+            .filter { parts.none { part -> part.foodSource == it.source } }.take(8)
         val mine = s.journal.personalFoods.filter { search.isNotBlank() && it.name.contains(search.trim(), true) &&
             parts.none { part -> part.foodSource == "personal:${it.id}" } }.take(8)
         if (search.isNotBlank() && matches.isEmpty() && mine.isEmpty()) Detail("No more matching ingredients.")
@@ -90,8 +92,9 @@ internal fun RecipeBuilder(s: Session, id: String, close: () -> Unit) {
     } else {
         Text(selected?.name ?: personal!!.name)
         val part = if (selected != null) {
-            PortionField(selected, unit, quantity, onUnit = { unit = it; quantity = "" }, onQuantity = { quantity = it })
-            val grams = quantity.toDoubleOrNull()?.let { value -> selected.gramsPer(unit)?.times(value) }
+            PortionField(selected, unit, quantity, onUnit = { unit = it; quantity = "" }, onQuantity = { quantity = it },
+                weight = portionWeight, onWeight = { portionWeight = it })
+            val grams = selected.convertToGrams(unit, quantity, portionWeight)
             grams?.takeIf { it in .01..10_000.0 }?.let { SavedIngredient(id, selected.source, it) }
         } else {
             val food = requireNotNull(personal)
@@ -119,13 +122,14 @@ internal fun RecipeBuilder(s: Session, id: String, close: () -> Unit) {
         s.vm.saveRecipe(recipe.recipe, recipe.ingredients, close)
     }
     TextButton(close, Modifier.fillMaxWidth()) { Text("Back to foods") }
-    if (existing != null) ConfirmRemove("Delete recipe") { s.vm.deleteRecipe(id, close) }
+    if (saved != null) ConfirmRemove("Delete recipe") { s.vm.deleteRecipe(id, close) }
 }
 
 @Composable
 internal fun PortionField(
     food: Food, unit: PortionUnit, quantity: String,
-    onUnit: (PortionUnit) -> Unit, onQuantity: (String) -> Unit
+    onUnit: (PortionUnit) -> Unit, onQuantity: (String) -> Unit,
+    weight: String, onWeight: (String) -> Unit
 ) {
     val units = food.portionUnits()
     if (units.size > 1) {
@@ -138,10 +142,17 @@ internal fun PortionField(
         PortionUnit.CUP -> "Amount (cups)"
         PortionUnit.TABLESPOON -> "Amount (tbsp)"
         PortionUnit.TEASPOON -> "Amount (tsp)"
+        PortionUnit.KATORI -> "Amount (katoris)"
+        PortionUnit.PIECE -> "Amount (pieces)"
+        PortionUnit.GLASS -> "Amount (glasses)"
     }
     Field(label, quantity, numeric = true, set = onQuantity)
     if (unit != PortionUnit.GRAMS) {
-        val grams = quantity.toDoubleOrNull()?.let { food.gramsPer(unit)?.times(it) }
+        if (food.measure?.unit == unit) {
+            Field("Grams per ${unit.singular}", weight, numeric = true, set = onWeight)
+            Detail("Reference weight · ${food.measure.grams} g per ${unit.singular}. Adjust to match your portion.")
+        }
+        val grams = food.convertToGrams(unit, quantity, weight)
         if (grams != null) Detail("About ${portion(grams)} g")
     }
 }

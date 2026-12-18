@@ -193,6 +193,30 @@ class AppTest {
         seen("Repeat")
     }
 
+    @Test fun customKatoriAndPersonalVersion() {
+        startTrackingOnly()
+        tapInForm("Add food")
+        type("Search foods", "arhar daal")
+        tapInForm("Toor dal")
+        type("Grams per katori", "180")
+        type("Amount (katoris)", ".5")
+        seen("About 90 g")
+        tapInForm("Log food")
+        tap("Meals")
+        seen("0.5 katoris · 90 g", true)
+        tapInForm("Add food")
+        type("Search foods", "idly")
+        tapInForm("Plain idli")
+        seen("About 30 g")
+        tapInForm("Make my version")
+        seen("My Plain idli", true)
+        seen("Black gram (dry)")
+        tapInForm("Save recipe")
+        seen("MY RECIPES")
+        tapInForm("My Plain idli")
+        seen("One serving is 1 of 8 from the whole recipe.")
+    }
+
     @Test fun editTomorrowAndSaveCustomFoodPlan() {
         startTrackingOnly()
         tap("Meals")
