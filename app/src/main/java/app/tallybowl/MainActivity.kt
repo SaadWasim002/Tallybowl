@@ -77,9 +77,22 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private var retryChange: (() -> Unit)? = null
+
+    fun dismissError() {
+        retryChange = null
+        mutableState.update { it.copy(error = null) }
+    }
+
+    fun retry() {
+        val retry = retryChange
+        if (retry == null) refresh() else retry()
+    }
+
     private fun runChange(onSaved: () -> Unit = {}, block: () -> Journal) {
         viewModelScope.launch {
             mutex.withLock {
+                retryChange = null
                 mutableState.update { it.copy(busy = true, error = null) }
                 try {
                     val next = withContext(Dispatchers.IO) { block() }
@@ -88,6 +101,7 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
+                    retryChange = { runChange(onSaved, block) }
                     android.util.Log.e("Tallybowl", "Diary operation failed (${error.javaClass.simpleName})")
                     mutableState.update { it.copy(busy = false, error = "Couldn’t save or load the diary. Check storage and try again.") }
                 }
@@ -129,8 +143,9 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    fun updateProfile(onSaved: () -> Unit = {}, change: (Profile) -> Profile) = runChange(onSaved) {
-        store.update(today) { profile()?.let { put(change(it)) } }
+    fun updateProfile(onSaved: () -> Unit = {}, removeFromPlan: Set<String> = emptySet(),
+                      change: (Profile) -> Profile) = runChange(onSaved) {
+        store.updateProfile(today, removeFromPlan, change)
     }
 
     fun favorite(id: String) = favourite(Favourite(FoodKind.BUILT_IN_RECIPE, id))
@@ -144,13 +159,13 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     fun undoMeal(change: MealChange) = runChange { store.undoMeal(today, change) }
 
     fun addMeal(day: Long, slot: Slot?, foods: List<Item>, planned: Boolean, action: MealAction,
-                operation: String, reviewed: Boolean = false, onSaved: () -> Unit = {}) {
+                operation: String, reviewed: Boolean = false, replacesId: String? = null, onSaved: () -> Unit = {}) {
         var change: MealChange? = null
         runChange({
             change?.let { pendingMealNotice.value = MealNotice(it, slot) }
             onSaved()
         }) {
-            store.addMeal(today, day, slot, foods, planned, action, operation, reviewed)
+            store.addMeal(today, day, slot, foods, planned, action, operation, reviewed, replacesId)
                 .let { (journal, result) -> change = result; journal }
         }
     }
@@ -177,13 +192,23 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
             .also { photo?.let(photos::remove) }
     }
 
+    fun savePlan(draft: DayDraft, reviewed: Set<String>, onSaved: () -> Unit) = runChange(onSaved) {
+        store.savePlan(today, draft, reviewed)
+    }
+
+    fun confirmMeal(day: Long, slot: Slot, ids: Set<String>, onSaved: () -> Unit) = runChange(onSaved) {
+        store.confirmMeal(today, day, slot, ids)
+    }
+
     fun save(item: Item, replaces: Item? = null, onSaved: () -> Unit = {}) = runChange(onSaved) {
         store.saveItem(today, item, replaces)
     }
     fun remove(item: Item) = runChange {
         store.update(today) {
-            if (item.recipeId == null) remove(item.id)
-            else put(item.copy(status = Status.PLANNED, amount = 1.0))
+            val group = groups(item.day).find { it.slot == item.slot }
+            if (item.isSuggestion() && group?.mode == PlanMode.AUTOMATIC)
+                put(item.copy(status = Status.PLANNED, amount = 1.0))
+            else remove(item.id)
         }
     }
     fun weigh(date: Long, kg: Double?) = runChange {

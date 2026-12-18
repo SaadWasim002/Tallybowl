@@ -193,7 +193,7 @@ class Store(private val database: DiaryDatabase) {
     }
 
     fun addMeal(today: Long, date: Long, slot: Slot?, foods: List<Item>, planned: Boolean,
-                action: MealAction, operation: String, reviewed: Boolean = false): Pair<Journal, MealChange?> {
+                action: MealAction, operation: String, reviewed: Boolean = false, replacesId: String? = null): Pair<Journal, MealChange?> {
         var change: MealChange? = null
         val journal = update(today) {
             require(date <= today + 1 && (!planned || date >= today && slot != null))
@@ -208,8 +208,14 @@ class Store(private val database: DiaryDatabase) {
                 reviewed && it.fit(before) == FoodFit.REVIEW })
             val oldGroup = groups(date).find { it.slot == slot }
             val newGroup = slot?.let { MealGroup(date, it, PlanMode.CUSTOM) }
-            val previous = if (action == MealAction.SIDE_BY_SIDE) emptyList() else
-                entries(date).filter { it.slot == slot && it.status == Status.PLANNED }
+            val members = entries(date).filter { it.slot == slot }
+            val pending = members.filter { it.status == Status.PLANNED }
+            val previous = when {
+                replacesId != null -> listOf(pending.firstOrNull { it.id == replacesId } ?: return@update)
+                action == MealAction.SIDE_BY_SIDE -> emptyList()
+                else -> pending
+            }
+            val unaffected = members.filterNot { it in previous }
             val added = foods.mapIndexed { index, item ->
                 item.copy(id = "$operation-$index", day = date, slot = slot, pinned = false,
                     status = if (planned) Status.PLANNED else Status.LOGGED)
@@ -219,7 +225,7 @@ class Store(private val database: DiaryDatabase) {
             added.forEach { put(it) }
             put(MealOperation(operation, today))
             pruneOperations(today - 2)
-            change = MealChange(added, previous, oldGroup, newGroup)
+            change = MealChange(added, previous, oldGroup, newGroup, unaffected)
         }
         return journal to change
     }
@@ -230,10 +236,9 @@ class Store(private val database: DiaryDatabase) {
         val addedIds = change.added.map { it.id }.toSet()
         val previousIds = change.previous.map { it.id }.toSet()
         val appliedSlot = change.appliedGroup?.slot
-        val newPlan = current.values.any {
-            it.slot == appliedSlot && it.status == Status.PLANNED && it.id !in addedIds && it.id !in previousIds
-        }
-        val allUnedited = !newPlan && change.added.all { current[it.id] == it || current[it.id] == null }
+        val unaffected = current.values.filter { it.slot == appliedSlot && it.id !in addedIds && it.id !in previousIds }
+        val allUnedited = unaffected.toSet() == change.unaffected.toSet() &&
+            change.added.all { current[it.id] == it || current[it.id] == null }
         change.added.filter { current[it.id] == it }.forEach { remove(it.id) }
         if (allUnedited && change.appliedGroup == groups(date).find { it.slot == change.appliedGroup?.slot }) {
             if (change.previousGroup != null) put(change.previousGroup)
@@ -250,6 +255,56 @@ class Store(private val database: DiaryDatabase) {
 
     private fun Item.validPortion() = amount in .000001..10_000.0 && kcal.isFinite() && kcal >= 0 &&
         (protein == null || protein.isFinite() && protein >= 0)
+
+    fun updateProfile(today: Long, reviewedIds: Set<String>, edit: (Profile) -> Profile) = update(today) {
+        val current = profile() ?: return@update
+        val proposed = edit(current)
+        val affected = snapshot(today).newPlanConflicts(proposed)
+        if (reviewedIds.isNotEmpty()) {
+            check(affected.all { it.id in reviewedIds }) { "Plan changed during preference review" }
+            affected.forEach { remove(it.id) }
+            affected.groupBy { it.day to it.slot }.forEach { (destination, _) ->
+                val (day, slot) = destination
+                if (slot != null && entries(day).none { it.slot == slot && it.status == Status.PLANNED }) {
+                    put(MealGroup(day, slot, PlanMode.EMPTY))
+                }
+            }
+        }
+        put(proposed)
+    }
+
+    fun savePlan(today: Long, draft: DayDraft, reviewed: Set<String>) = update(today) {
+        require(draft.day in today..today + 1)
+        val journal = snapshot(today)
+        val existing = journal.on(draft.day).associateBy { it.id }
+        val changes = draft.changed
+        val retainedIds = changes.flatMap { meal -> draft.original.first { it.slot == meal.slot }.items }.map { it.id }.toSet()
+        val proposed = changes.flatMap { it.items }
+        check(proposed.distinctBy { it.id }.size == proposed.size)
+        for (meal in changes) {
+            val original = draft.original.first { it.slot == meal.slot }
+            check(journal.plannedMeal(draft.day, meal.slot) == original) { "Meal changed while editing" }
+            require(meal.mode != PlanMode.EMPTY || meal.items.isEmpty())
+            require(meal.items.all {
+                val fit = it.fit(journal)
+                it.validPortion() && it.day == draft.day && it.slot == meal.slot && it.status == Status.PLANNED &&
+                    (fit == FoodFit.FITS || fit == FoodFit.REVIEW && it.id in reviewed) &&
+                    (it.id in retainedIds || it.id !in existing)
+            })
+        }
+        val ids = proposed.map { it.id }.toSet()
+        retainedIds.filterNot { it in ids }.forEach { remove(it) }
+        for (meal in changes) {
+            put(MealGroup(draft.day, meal.slot, meal.mode))
+            meal.items.forEach { put(it) }
+        }
+    }
+
+    fun confirmMeal(today: Long, day: Long, slot: Slot, ids: Set<String>) = update(today) {
+        require(day <= today)
+        entries(day).filter { it.slot == slot && it.id in ids && it.status == Status.PLANNED }
+            .forEach { put(it.copy(status = Status.LOGGED)) }
+    }
 
     fun saveFood(today: Long, food: PersonalFood, log: Item? = null, replaces: Item? = null) = update(today) {
         require(food.valid)
@@ -305,7 +360,8 @@ class Store(private val database: DiaryDatabase) {
             if (group.mode != PlanMode.AUTOMATIC) return@forEach
             // Only manage the automatic dish. A drink or side may precede it in the diary.
             val members = current.filter { it.slot == slot }
-            val saved = members.firstOrNull { it.recipeId != null }
+            val saved = members.firstOrNull { it.isSuggestion() && it.status == Status.PLANNED }
+                ?: members.firstOrNull { it.isSuggestion() }
             if (saved?.status == Status.LOGGED || saved?.status == Status.SKIPPED ||
                 (saved == null && members.isNotEmpty())) return@forEach
             val recipe = saved?.recipe()

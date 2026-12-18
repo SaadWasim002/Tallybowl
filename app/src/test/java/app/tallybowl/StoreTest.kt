@@ -39,6 +39,29 @@ class StoreTest {
         }
     }
 
+    @Test fun recipeKeepsPersonalIngredientSnapshotAfterDeletion() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, DiaryDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val store = Store(db)
+            val day = 20700L
+            val food = PersonalFood("flour", "My flour mix", 100.0, null)
+            store.update(day) { put(food) }
+            val serving = food.log("ingredient", day, null, 2.0, false)
+            val recipe = SavedRecipe("bread", "My bread", 4, "Bake", finishedGrams = 380.0)
+            val ingredient = SavedIngredient(recipe.id, "personal:${food.id}", 0.0, food.name,
+                serving.calories(), serving.proteinGrams(), food.allergens, 2.0)
+            store.saveRecipe(day, recipe, listOf(ingredient))
+            val kept = store.update(day) { removeFood(food.id) }.savedRecipes.single()
+            assertTrue(kept.usable)
+            assertEquals(50.0, kept.kcal, .001)
+            assertNull(kept.protein)
+            assertEquals(380.0, kept.recipe.finishedGrams)
+        } finally {
+            db.close()
+        }
+    }
+
     @Test fun catalogueRefreshPreservesHistoryAndPinnedPortion() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val day = 20700L
@@ -230,6 +253,68 @@ class StoreTest {
             assertEquals(parts.map { it.amount }, journal.on(day + 1).filter {
                 it.slot == Slot.DINNER && it.status == Status.PLANNED
             }.map { it.amount })
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun customAndEmptySlotsSurviveReopenAndConfirmExactlyOnce() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "custom-plan.db"
+        context.deleteDatabase(name)
+        fun open() = Room.databaseBuilder(context, DiaryDatabase::class.java, name).allowMainThreadQueries().build()
+        val day = 20700L
+        val profile = Profile()
+        val db = open()
+        val store = Store(db)
+        val baseline = store.update(day) { put(profile) }
+        val tomorrow = day + 1
+        val draft = baseline.draft(tomorrow)
+        val rice = Foods.rice.item("my-rice", tomorrow, Slot.LUNCH, 150.0).copy(status = Status.PLANNED)
+        val peas = Foods.peas.item("my-peas", tomorrow, Slot.LUNCH, 80.0).copy(status = Status.PLANNED)
+        val changed = draft.update(draft.meals.first { it.slot == Slot.LUNCH }.custom(listOf(rice, peas)))
+            .update(draft.meals.first { it.slot == Slot.DINNER }.custom(emptyList()))
+        val saved = store.savePlan(day, changed, emptySet())
+        assertEquals(0.0, saved.on(tomorrow).eaten(), 0.0)
+        assertEquals(changed.meals.first { it.slot == Slot.LUNCH }, saved.plannedMeal(tomorrow, Slot.LUNCH))
+        assertTrue(runCatching { store.confirmMeal(day, tomorrow, Slot.LUNCH, setOf(rice.id, peas.id)) }.isFailure)
+        db.close()
+        val reopened = open()
+        try {
+            val again = Store(reopened)
+            val refreshed = again.update(tomorrow) { put(profile.copy(target = 2100)) }
+            assertEquals(listOf(rice, peas), refreshed.plannedMeal(tomorrow, Slot.LUNCH).items)
+            assertEquals(PlanMode.EMPTY, refreshed.plannedMeal(tomorrow, Slot.DINNER).mode)
+            assertFalse(Slot.DINNER in refreshed.missing(tomorrow))
+            again.saveItem(tomorrow, rice.copy(status = Status.LOGGED, amount = 100.0))
+            val partial = again.confirmMeal(tomorrow, tomorrow, Slot.LUNCH, setOf(rice.id, peas.id))
+            assertEquals(130.0 + peas.calories(), partial.on(tomorrow).eaten(), .001)
+            assertEquals(partial.on(tomorrow), again.confirmMeal(tomorrow, tomorrow, Slot.LUNCH,
+                setOf(rice.id, peas.id)).on(tomorrow))
+        } finally {
+            reopened.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun preferenceUpdateReviewsCustomFoodsBeforeRemovingThem() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, DiaryDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val store = Store(db)
+            val day = 20700L
+            val profile = Profile()
+            val current = store.update(day) { put(profile) }
+            val draft = current.draft(day)
+            val milk = Foods.yogurt.item("yogurt", day, Slot.SNACK).copy(status = Status.PLANNED)
+            val food = draft.meals.first { it.slot == Slot.SNACK }.custom(listOf(milk))
+            val planned = store.savePlan(day, draft.update(food), emptySet())
+            val proposed = profile.copy(blocked = "Milk")
+            assertEquals(listOf(milk), planned.newPlanConflicts(proposed))
+            val updated = store.updateProfile(day, setOf(milk.id)) { proposed }
+            assertTrue(updated.plannedMeal(day, Slot.SNACK).items.isEmpty())
+            assertEquals(PlanMode.EMPTY, updated.plannedMeal(day, Slot.SNACK).mode)
+            assertEquals(0.0, updated.on(day).eaten(), .001)
         } finally {
             db.close()
         }

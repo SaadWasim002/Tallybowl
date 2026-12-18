@@ -18,6 +18,7 @@ enum class ActivityLevel(val label: String, val hint: String) {
 }
 enum class Status { PLANNED, LOGGED, SKIPPED }
 internal const val RECIPE_SOURCE = "Recipe v2"
+internal const val CATALOGUE_RECIPE_SOURCE = "Catalogue recipe"
 
 @Entity
 data class Profile(
@@ -83,6 +84,7 @@ data class Item(
     fun calories() = kcal * amount
     fun proteinGrams() = protein?.times(amount)
     fun recipe() = recipesById[recipeId]
+    fun isSuggestion() = recipeId != null && source != CATALOGUE_RECIPE_SOURCE
 }
 
 data class Journal(

@@ -162,11 +162,14 @@ fun SwapEditor(s: Session, original: Item) {
 }
 
 @Composable
-fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot: Slot?, scroll: ScrollState) {
+fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot: Slot?, scroll: ScrollState,
+               addToPlan: ((List<Item>) -> Unit)? = null, close: () -> Unit = { s.show(null) }) {
     var slot by rememberSaveable { mutableStateOf(entry?.slot ?: replaces?.slot ?: initialSlot) }
     var input by rememberSaveable { mutableStateOf("") }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var builtInId by rememberSaveable { mutableStateOf<String?>(null) }
+    var mealId by rememberSaveable { mutableStateOf<String?>(null) }
+    val addItem: ((Item) -> Unit)? = addToPlan?.let { add -> { item -> add(listOf(item)) } }
     var builder by rememberSaveable { mutableStateOf<String?>(null) }
     var personalEditor by rememberSaveable { mutableStateOf<String?>(null) }
     var personalId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -177,17 +180,22 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
     val p = s.profile
     val foods = s.journal.personalFoods
     val query = input.trim()
-    LaunchedEffect(builder, personalEditor, personalId, recipeId, catalogueId, recentId, builtInId) { scroll.scrollTo(0) }
+    LaunchedEffect(builder, personalEditor, personalId, recipeId, catalogueId, recentId, builtInId, mealId) { scroll.scrollTo(0) }
     builder?.let { RecipeBuilder(s, it) { builder = null }; return }
     personalEditor?.let {
-        PersonalFoodForm(s, it, query, day, slot, replaces, id) {
+        PersonalFoodForm(s, it, query, day, slot, replaces, id, addItem) {
             personalEditor = null
             input = ""
         }
         return
     }
-    SheetTitle(if (entry == null) "Add food" else "Edit food", s)
-    MealDestination(day, slot, replaces == null) { slot = it }
+    val chosenMeal = s.journal.savedMeals.find { it.meal.id == mealId }
+    if (chosenMeal != null && addToPlan != null) {
+        PlanSavedMealPicker(s, chosenMeal, addToPlan) { mealId = null }
+        return
+    }
+    if (addToPlan == null) SheetTitle(if (entry == null) "Add food" else "Edit food", s, close)
+    MealDestination(day, slot, replaces == null && addToPlan == null) { slot = it }
     if (replaces != null) Note("Logging this food will mark ${replaces.name} as skipped. You can restore it in Meals.")
     val personal = foods.find { it.id == personalId }
     val snapshot = entry ?: s.journal.items.find { it.id == recentId }
@@ -202,7 +210,7 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
             (it.name.contains(query, true) || it.brand.contains(query, true)) }
         val recipes = s.journal.savedRecipes.filter { visible(FoodKind.PERSONAL_RECIPE, it.recipe.id) && it.recipe.name.contains(query, true) }
         val matches = Foods.all.filter { visible(FoodKind.CATALOGUE, it.source) && (query.isBlank() || it.matchesIngredient(query)) }
-        val builtIns = catalog.filter { (tab == 1 || query.isNotBlank()) &&
+        val builtIns = catalog.filter { (tab == 1 || query.isNotBlank() || addToPlan != null) &&
             visible(FoodKind.BUILT_IN_RECIPE, it.id) && it.name.contains(query, true) }
         val meals = s.journal.savedMeals.filter { it.meal.name.contains(query, true) &&
             (tab == 2 || visible(FoodKind.SAVED_MEAL, it.meal.id)) }
@@ -220,7 +228,8 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
                 val key = Favourite(FoodKind.SAVED_MEAL, meal.meal.id)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clickable {
-                        s.show(Panel(DialogType.SAVED_MEAL, day, itemId = meal.meal.id, slot = slot))
+                        if (addToPlan != null) mealId = meal.meal.id
+                        else s.show(Panel(DialogType.SAVED_MEAL, day, itemId = meal.meal.id, slot = slot, replacesId = replaces?.id))
                     }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (meal.meal.photo != null) FoodThumbnail(meal.meal.photo)
@@ -235,9 +244,10 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
                     }
                     FavouriteButton(s, key)
                     RoundAction("Add ${meal.meal.name}", Glyph.PLUS, plain = true) {
-                        if (ready && day <= s.today && replaces == null) {
+                        if (addToPlan != null) mealId = meal.meal.id
+                        else if (ready && day <= s.today && replaces == null) {
                             s.vm.addMeal(day, slot, meal.foods, false, MealAction.QUICK, newId(), onSaved = { s.show(null) })
-                        } else s.show(Panel(DialogType.SAVED_MEAL, day, itemId = meal.meal.id, slot = slot))
+                        } else s.show(Panel(DialogType.SAVED_MEAL, day, itemId = meal.meal.id, slot = slot, replacesId = replaces?.id))
                     }
                 }
             }
@@ -325,7 +335,7 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
         Heading(personal.name, 22)
         if (personal.brand.isNotBlank()) Detail(personal.brand)
         if (personal.allergens.isNotBlank()) Note("Allergens · ${personal.allergens}")
-        PersonalPortion(s, personal, day, slot, id, true, false, replaces)
+        PersonalPortion(s, personal, day, slot, id, true, false, replaces, addItem)
     } else {
         val base = when {
             snapshot != null -> snapshot.copy(id = id, day = day, slot = slot)
@@ -333,7 +343,7 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
                 100.0, slot = slot, source = selection.sourceLabel(), grams = true)
             saved != null -> saved.item(day, slot).copy(id = id)
             builtIn != null -> Item(id, day, builtIn.name, builtIn.kcal, builtIn.protein,
-                recipeId = builtIn.id, slot = slot, source = RECIPE_SOURCE)
+                recipeId = builtIn.id, slot = slot, source = CATALOGUE_RECIPE_SOURCE)
             else -> return
         }
         if (base.personalFoodId != null) FoodThumbnail(foods.find { it.id == base.personalFoodId }?.photo, 80.dp)
@@ -353,14 +363,23 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
             val allergens = saved.allergens.toSortedSet()
             if (allergens.isNotEmpty()) Note("Contains ${allergens.joinToString().lowercase()}.")
         }
-        FoodPortion(s, base, selection, entry != null, replaces)
+        FoodPortion(s, base, selection, entry != null, replaces, addItem)
+    }
+    if (entry?.status == Status.PLANNED) {
+        if (entry.day <= s.today) TextButton({
+            s.show(Panel(DialogType.FOOD, entry.day, replacesId = entry.id, slot = entry.slot))
+        }) { Text("Choose a different meal") }
+        TextButton({ s.vm.save(entry.copy(status = Status.SKIPPED)) { s.show(null) } }) { Text("Skip this item") }
+    } else if (entry?.status == Status.SKIPPED && entry.day >= s.today) {
+        TextButton({ s.vm.save(entry.copy(status = Status.PLANNED)) { s.show(null) } }) { Text("Restore to plan") }
     }
     if (entry != null) ConfirmRemove("Delete entry") { s.vm.remove(entry); s.show(null) }
     else TextButton(::back) { Text("Choose another food") }
 }
 
 @Composable
-private fun FoodPortion(s: Session, base: Item, selection: Food?, editing: Boolean, replaces: Item?) {
+private fun FoodPortion(s: Session, base: Item, selection: Food?, editing: Boolean, replaces: Item?,
+                        addToPlan: ((Item) -> Unit)?) {
     var quantity by rememberSaveable { mutableStateOf(portion(base.amount)) }
     var unit by rememberSaveable { mutableStateOf(PortionUnit.GRAMS) }
     var name by rememberSaveable { mutableStateOf(base.name) }
@@ -387,8 +406,20 @@ private fun FoodPortion(s: Session, base: Item, selection: Food?, editing: Boole
     else null
     if (result != null) nutrition(result, s.profile).takeIf { it.isNotBlank() }?.let { Note(it) }
     val state by s.vm.state.collectAsStateWithLifecycle()
-    Primary(if (editing) "Save changes" else "Log food", Modifier.fillMaxWidth(), enabled = result != null && !state.busy) {
-        result?.let { s.vm.save(it, replaces) { s.show(null) } }
+    val canConfirm = base.status == Status.PLANNED && base.day <= s.today
+    if (canConfirm && addToPlan == null) {
+        Primary("Log this item", Modifier.fillMaxWidth(), enabled = result != null && !state.busy) {
+            result?.let { s.vm.save(it.copy(status = Status.LOGGED)) { s.show(null) } }
+        }
+    }
+    val label = when {
+        addToPlan != null -> "Add to plan"
+        base.status == Status.PLANNED -> "Save planned portion"
+        editing -> "Save changes"
+        else -> "Log food"
+    }
+    Primary(label, Modifier.fillMaxWidth(), enabled = result != null && !state.busy) {
+        result?.let { if (addToPlan != null) addToPlan(it) else s.vm.save(it, replaces) { s.show(null) } }
     }
 }
 

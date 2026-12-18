@@ -40,7 +40,7 @@ internal fun RecipeBuilder(s: Session, id: String, close: () -> Unit) {
     }
 
     BackHandler(onBack = close)
-    SheetTitle(if (existing == null) "Create recipe" else "Edit recipe", s)
+    SheetTitle(if (existing == null) "Create recipe" else "Edit recipe", s, close)
     FoodPhotoField(photo) { photo = it }
     Field("Recipe name", name) { name = it }
     Field("Servings in the whole recipe", servings, numeric = true) { servings = it }

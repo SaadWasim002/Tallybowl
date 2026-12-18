@@ -157,7 +157,7 @@ private fun MealPortions(s: Session, draft: MealDraft, compareSources: Boolean, 
 
 @Composable
 internal fun SaveMealEditor(s: Session, source: List<Item>, slot: Slot?, existing: MealWithComponents? = null,
-                            suggestedName: String = "", close: () -> Unit) {
+                            suggestedName: String = "", selectedIds: Set<String>? = null, close: () -> Unit) {
     val original = existing?.meal
     val busy by s.vm.state.collectAsStateWithLifecycle()
     val id = rememberSaveable { original?.id ?: newId() }
@@ -165,7 +165,9 @@ internal fun SaveMealEditor(s: Session, source: List<Item>, slot: Slot?, existin
     var destination by rememberSaveable { mutableStateOf(if (original != null) original.slot else slot) }
     var photo by rememberSaveable { mutableStateOf(original?.photo) }
     var pin by rememberSaveable { mutableStateOf(original?.pinned ?: false) }
-    var draft by rememberSaveable { mutableStateOf(MealDraft(source.map { PortionDraft(it) })) }
+    var draft by rememberSaveable {
+        mutableStateOf(MealDraft(source.map { PortionDraft(it, selected = selectedIds == null || it.id in selectedIds) }))
+    }
     BackHandler(onBack = close)
     SheetTitle(if (original == null) "Save as meal" else "Edit saved meal", s, close)
     FoodPhotoField(photo) { photo = it }
@@ -186,7 +188,7 @@ internal fun SaveMealEditor(s: Session, source: List<Item>, slot: Slot?, existin
 internal fun CopyMealEditor(s: Session, title: String, source: List<Item>, initialDay: Long, initialSlot: Slot?,
                             startPlanned: Boolean = false, compareSources: Boolean = false,
                             onEdit: (() -> Unit)? = null, onSaveTemplate: (() -> Unit)? = null,
-                            close: () -> Unit = { s.show(null) }) {
+                            replacesId: String? = null, close: () -> Unit = { s.show(null) }) {
     var day by rememberSaveable { mutableLongStateOf(initialDay) }
     var slot by rememberSaveable { mutableStateOf(initialSlot) }
     var planned by rememberSaveable { mutableStateOf(startPlanned || day > s.today) }
@@ -204,16 +206,30 @@ internal fun CopyMealEditor(s: Session, title: String, source: List<Item>, initi
         if (onEdit != null) TextButton(onEdit) { Text("Edit saved meal") }
         if (onSaveTemplate != null) TextButton(onSaveTemplate) { Text("Save as meal") }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        RoundAction("Previous date", Glyph.BACK, plain = true) { day--; if (day < s.today) planned = false }
-        Text(date(day), Modifier.weight(1f))
-        if (day < s.today + 1) RoundAction("Next date", Glyph.ARROW, plain = true) { day++; if (day > s.today) planned = true }
+    if (replacesId == null) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoundAction("Previous date", Glyph.BACK, plain = true) {
+                day--
+                if (day < s.today) planned = false
+            }
+            Text(date(day), Modifier.weight(1f))
+            if (day < s.today + 1) RoundAction("Next date", Glyph.ARROW, plain = true) {
+                day++
+                if (day > s.today) planned = true
+            }
+        }
+        Choices(listOf("Today", "Tomorrow"), (day - s.today).toInt()) {
+            day = s.today + it
+            planned = it == 1
+        }
+        PickLabel("Meal", slot?.title ?: "Other", Slot.entries + listOf(null), { it?.title ?: "Other" }) { slot = it }
+        if (day == s.today) Choices(listOf("Log now", "Add to plan"), if (planned) 1 else 0) { planned = it == 1 }
+    } else {
+        Detail(choiceDescription(source, slot) + " · " + date(day))
+        Detail("This replaces the selected planned item.")
     }
-    Choices(listOf("Today", "Tomorrow"), (day - s.today).toInt()) { day = s.today + it; planned = it == 1 }
-    PickLabel("Meal", slot?.title ?: "Other", Slot.entries + listOf(null), { it?.title ?: "Other" }) { slot = it }
-    if (day == s.today) Choices(listOf("Log now", "Add to plan"), if (planned) 1 else 0) { planned = it == 1 }
     MealPortions(s, draft, compareSources) { draft = it; reviewed = false }
-    if (pending) Choices(listOf("Add alongside", "Replace planned items"), if (replace) 1 else 0) { replace = it == 1 }
+    if (pending && replacesId == null) Choices(listOf("Add alongside", "Replace planned items"), if (replace) 1 else 0) { replace = it == 1 }
     if (FoodFit.REVIEW in fits) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Checkbox(reviewed, { reviewed = it }, Modifier.semanticsLabel("I checked these ingredients"))
@@ -225,8 +241,16 @@ internal fun CopyMealEditor(s: Session, title: String, source: List<Item>, initi
     Primary(if (planned) "Add to plan" else "Log ${draft.items.size} ${if (draft.items.size == 1) "item" else "items"}",
         Modifier.fillMaxWidth(), enabled = draft.valid && canUse && (FoodFit.REVIEW !in fits || reviewed) && !busy.busy) {
         val action = if (pending && replace) MealAction.REPLACE_PENDING else MealAction.SIDE_BY_SIDE
-        s.vm.addMeal(day, slot, draft.items, planned, action, operation, reviewed, close)
+        s.vm.addMeal(day, slot, draft.items, planned, action, operation, reviewed, replacesId, close)
     }
+}
+
+@Composable
+internal fun PlanSavedMealPicker(s: Session, meal: MealWithComponents, add: (List<Item>) -> Unit, close: () -> Unit) {
+    var draft by rememberSaveable { mutableStateOf(MealDraft(meal.foods.map { PortionDraft(it) })) }
+    SheetTitle(meal.meal.name, s, close)
+    MealPortions(s, draft, compareSources = true) { draft = it }
+    Primary("Add to plan", Modifier.fillMaxWidth(), enabled = draft.valid) { add(draft.items) }
 }
 
 @Composable

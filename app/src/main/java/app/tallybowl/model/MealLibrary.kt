@@ -41,7 +41,7 @@ data class MealOperation(@PrimaryKey val id: String, val day: Long)
 
 data class MealChange(
     val added: List<Item>, val previous: List<Item>, val previousGroup: MealGroup?,
-    val appliedGroup: MealGroup?
+    val appliedGroup: MealGroup?, val unaffected: List<Item>
 )
 
 enum class MealAction { SIDE_BY_SIDE, REPLACE_PENDING, QUICK }
@@ -127,7 +127,7 @@ fun Journal.canQuickAdd(day: Long, slot: Slot?): Boolean {
     val members = on(day).filter { it.slot == slot }
     val mode = groups.find { it.day == day && it.slot == slot }?.mode ?: PlanMode.AUTOMATIC
     return mode == PlanMode.AUTOMATIC && members.all {
-        it.status == Status.PLANNED && it.recipeId != null && !it.pinned
+        it.status == Status.PLANNED && it.isSuggestion() && !it.pinned
     }
 }
 
@@ -156,7 +156,8 @@ fun Journal.quickMeals(): List<QuickMeal> {
             QuickMeal("Usual ${last.first().slot!!.title.lowercase()}", last.first().slot, last)
         }
     val pinned = saved.filter { choice -> savedMeals.any { it.meal.id == choice.mealId && it.meal.pinned } }
-    return (pinned.filter { it.slot == next } + listOfNotNull(repeat) + pinned.filter { it.slot != next } +
+    val firstPin = pinned.firstOrNull { it.slot == next }
+    return (listOfNotNull(firstPin, repeat) + pinned.filterNot { it == firstPin } +
         repeats + frequent + favourites + saved).filter { meal -> meal.items.all { it.fit(this) == FoodFit.FITS } }
         .distinctBy { it.items.mealIdentity() }
 }

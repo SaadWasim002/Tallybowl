@@ -14,6 +14,9 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.room.Room
 import app.tallybowl.data.DiaryDatabase
+import app.tallybowl.model.Foods
+import app.tallybowl.model.Slot
+import app.tallybowl.model.item
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
@@ -172,6 +175,52 @@ class AppTest {
         seen("LUNCH · LOGGED")
     }
 
+    @Test fun repeatBreakfastAndUndoFromToday() {
+        startTrackingOnly()
+        val app = ui.activity.application as UiTestApp
+        val yesterday = java.time.LocalDate.now().toEpochDay() - 1
+        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            app.database.diary().put(Foods.rice.item("previous-rice", yesterday, Slot.BREAKFAST))
+            app.database.diary().put(Foods.peas.item("previous-peas", yesterday, Slot.BREAKFAST))
+        }
+        ui.activityRule.scenario.recreate()
+        seen("Yesterday’s breakfast")
+        tapInForm("Repeat")
+        seen("2 items added to Breakfast")
+        seen("214")
+        tap("Undo")
+        seen("0")
+        seen("Repeat")
+    }
+
+    @Test fun editTomorrowAndSaveCustomFoodPlan() {
+        startTrackingOnly()
+        tap("Meals")
+        tap("Tomorrow")
+        tapInForm("Edit plan")
+        tapInForm("Build my own")
+        tapInForm("Add item")
+        type("Search foods", "White rice")
+        tapInForm("White rice (cooked)")
+        type("Amount (g)", "150")
+        tapInForm("Add to plan")
+        tap("Review plan")
+        seen("White rice (cooked) · 150 g · Planned")
+        tap("Save plan")
+        seen("195 kcal planned")
+        ui.onNode(hasText("Today") and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button)).performClick()
+        seen("0 kcal logged")
+        tap("Tomorrow")
+        seen("195 kcal planned")
+        tapInForm("Edit plan")
+        seen("White rice (cooked)")
+        tapInForm("Leave empty")
+        ui.onNodeWithContentDescription("Close plan editor").performClick()
+        seen("Discard plan changes?")
+        tap("Discard")
+        seen("195 kcal planned")
+    }
+
     @Test fun galleryDraftSurvivesRecreation() {
         startTrackingOnly()
         tapInForm("Add food")
@@ -218,7 +267,7 @@ class AppTest {
             ui.activity.contentResolver.openOutputStream(uri)!!.use { bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it) }
             activity.receiveResult(intent, Activity.RESULT_OK, Intent())
         }
-        seen("Adjust photo")
+        seen("Use photo")
         ui.onNodeWithContentDescription("Zoom in").performClick()
         tap("Rotate 90°")
         tapInForm("Use photo")
