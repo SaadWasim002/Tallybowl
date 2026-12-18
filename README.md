@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/SaadWasim002/Tallybowl/releases/download/v0.3.0-dev/Tallybowl-0.3.0-dev-debug.apk"><strong>Download v0.3.0-dev Android APK</strong></a> (debug prerelease) &nbsp; · &nbsp;
-  <a href="https://github.com/SaadWasim002/Tallybowl/releases/tag/v0.3.0-dev">Release notes and checksum</a> &nbsp; · &nbsp;
+  <a href="https://github.com/SaadWasim002/Tallybowl/releases/download/v0.4.0-dev/Tallybowl-0.4.0-dev-debug.apk"><strong>Download v0.4.0-dev Android APK</strong></a> (debug prerelease) &nbsp; · &nbsp;
+  <a href="https://github.com/SaadWasim002/Tallybowl/releases/tag/v0.4.0-dev">Release notes and checksum</a> &nbsp; · &nbsp;
   <a href="https://github.com/SaadWasim002/Tallybowl/releases">All releases</a>
 </p>
 
@@ -30,7 +30,7 @@
   <a href="Tallybowl.pdf">Illustrated brief</a>
 </p>
 
-The [v0.4 plan](docs/QUICK_ADD_PLAN.md) tracks the development of personal foods, Quick add and custom meal plans. The download above is the v0.3 prerelease.
+The v0.4 prerelease includes personal foods with photos, Quick add, custom meal plans and 30 everyday Indian foods. See the [feature plan](docs/QUICK_ADD_PLAN.md) for the full scope.
 
 ## A day with Tallybowl
 
@@ -59,7 +59,9 @@ Use **Settings** to edit your plan, change kg or lb, hide measurements, or manag
 - In **Meals → Edit plan**, build today’s or tomorrow’s menu with foods, recipes and saved meals. Review your planned portions before saving. On the day, confirm each item individually or log the whole meal together.
 - Food and ingredient amounts support grams, plus cups, tablespoons or teaspoons for items with a reference weight for that measure.
 
-The catalogue has **60 recipes and 81 foods**, with 15 recipes in each meal slot. Search by ingredient, log a weight in grams or enter values from a package. [Food data and estimates](FOOD_DATA.md) explains serving calculations, sources and filter coverage.
+The catalogue has **60 meal suggestions and 127 searchable foods**, with 15 suggestions in each meal slot. Search for **arhar daal**, select **Toor dal**, then enter half a katori. Adjust the grams per katori to match your bowl and check the weight before saving.
+
+Use **Make my version** to adapt a dish, change its ingredients and save a personal recipe. The original and your past diary entries stay intact. [Food data and estimates](FOOD_DATA.md) explains serving calculations, sources and filter coverage.
 
 > **Food allergies** · Recipe filters use the listed ingredients. Check product labels and preparation for possible cross-contact. The photos illustrate each dish and may show different garnishes.
 
