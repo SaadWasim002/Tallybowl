@@ -101,7 +101,8 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     fun refresh() = runChange {
         store.update(today).also { journal ->
             if (!cleaned) {
-                photos.cleanup(journal.personalFoods.mapNotNull { it.photo }.toSet())
+                photos.cleanup((journal.personalFoods.mapNotNull { it.photo } + journal.savedMeals.mapNotNull { it.meal.photo } +
+                    journal.savedRecipes.mapNotNull { it.recipe.photo }).toSet())
                 cleaned = true
             }
         }
@@ -116,7 +117,7 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun deleteFood(food: PersonalFood, onSaved: () -> Unit) = runChange(onSaved) {
-        store.update(today) { removeFood(food.id) }.also { food.photo?.let(photos::remove) }
+        store.update(today) { removeFood(food.id); removeFavourite(FoodKind.PERSONAL_FOOD, food.id) }.also { food.photo?.let(photos::remove) }
     }
 
     fun finishSetup(profile: Profile, firstWeightKg: Double?) = runChange {
@@ -132,20 +133,48 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
         store.update(today) { profile()?.let { put(change(it)) } }
     }
 
-    fun favorite(id: String) = runChange {
-        store.update(today) {
-            val p = profile() ?: return@update
-            val likes = p.favorites()
-            put(p.copy(likes = (if (id in likes) likes - id else likes + id).joinToString(",")))
+    fun favorite(id: String) = favourite(Favourite(FoodKind.BUILT_IN_RECIPE, id))
+
+    fun favourite(favourite: Favourite) = runChange { store.toggleFavourite(today, favourite) }
+
+    data class MealNotice(val change: MealChange, val slot: Slot?)
+    private val pendingMealNotice = MutableStateFlow<MealNotice?>(null)
+    val mealNotice = pendingMealNotice.asStateFlow()
+    fun consumeMealNotice(notice: MealNotice) { pendingMealNotice.compareAndSet(notice, null) }
+    fun undoMeal(change: MealChange) = runChange { store.undoMeal(today, change) }
+
+    fun addMeal(day: Long, slot: Slot?, foods: List<Item>, planned: Boolean, action: MealAction,
+                operation: String, reviewed: Boolean = false, onSaved: () -> Unit = {}) {
+        var change: MealChange? = null
+        runChange({
+            change?.let { pendingMealNotice.value = MealNotice(it, slot) }
+            onSaved()
+        }) {
+            store.addMeal(today, day, slot, foods, planned, action, operation, reviewed)
+                .let { (journal, result) -> change = result; journal }
         }
     }
 
+    fun saveMeal(meal: SavedMeal, foods: List<Item>, onSaved: () -> Unit) = runChange(onSaved) {
+        val old = state.value.journal?.savedMeals?.find { it.meal.id == meal.id }?.meal?.photo
+        if (meal.photo != null && meal.photo != old) require(photos.complete(meal.photo))
+        store.saveMeal(today, meal, foods).also { if (old != null && old != meal.photo) photos.remove(old) }
+    }
+
+    fun deleteMeal(meal: SavedMeal, onSaved: () -> Unit) = runChange(onSaved) {
+        store.deleteMeal(today, meal.id).also { meal.photo?.let(photos::remove) }
+    }
+
     fun saveRecipe(recipe: SavedRecipe, ingredients: List<SavedIngredient>, onSaved: () -> Unit) = runChange(onSaved) {
-        store.saveRecipe(today, recipe, ingredients)
+        val old = state.value.journal?.savedRecipes?.find { it.recipe.id == recipe.id }?.recipe?.photo
+        if (recipe.photo != null && recipe.photo != old) require(photos.complete(recipe.photo))
+        store.saveRecipe(today, recipe, ingredients).also { if (old != null && old != recipe.photo) photos.remove(old) }
     }
 
     fun deleteRecipe(id: String, onSaved: () -> Unit) = runChange(onSaved) {
-        store.update(today) { removeRecipe(id) }
+        val photo = state.value.journal?.savedRecipes?.find { it.recipe.id == id }?.recipe?.photo
+        store.update(today) { removeRecipe(id); removeFavourite(FoodKind.PERSONAL_RECIPE, id) }
+            .also { photo?.let(photos::remove) }
     }
 
     fun save(item: Item, replaces: Item? = null, onSaved: () -> Unit = {}) = runChange(onSaved) {
@@ -170,6 +199,7 @@ class DiaryViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun erase() = runChange {
         store.erase()
+        pendingMealNotice.value = null
         photos.erase()
         ReminderSchedule(getApplication()).clear()
         store.update(today)

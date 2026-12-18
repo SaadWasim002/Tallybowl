@@ -90,6 +90,7 @@ enum class Glyph(val path: String) {
     PLUS("M12 5V19M5 12H19"), MINUS("M5 12H19"),
     ARROW("M4 12H20M14 6L20 12L14 18"), BACK("M20 12H4M10 6L4 12L10 18"), NEXT("M9 5L16 12L9 19"),
     SWAP("M3 8H20L16 4M21 16H4L8 20"), CHECK("M4 12L9 17L20 6"),
+    MORE("M5 12h.1M12 12h.1M19 12h.1"),
     CLOSE("M6 6L18 18M6 18L18 6"), HEART("M12 21L3 12C-2 5 7 0 12 7C17 0 26 5 21 12Z")
 }
 
@@ -138,6 +139,8 @@ fun RecipeArt(recipe: Recipe, modifier: Modifier) {
         }
     }
 }
+
+fun Modifier.semanticsLabel(label: String) = semantics { contentDescription = label }
 
 @Composable
 fun RoundAction(label: String, icon: Glyph, plain: Boolean = false, filled: Boolean = false, onClick: () -> Unit) {

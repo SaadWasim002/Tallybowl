@@ -79,7 +79,7 @@ data class Item(
     val portionLabel: String? = null,
     val personalFoodId: String? = null,
     val servingName: String? = null
-) {
+) : java.io.Serializable {
     fun calories() = kcal * amount
     fun proteinGrams() = protein?.times(amount)
     fun recipe() = recipesById[recipeId]
@@ -93,7 +93,9 @@ data class Journal(
     val weights: List<Measurement>,
     val savedRecipes: List<RecipeWithIngredients> = emptyList(),
     val groups: List<MealGroup> = emptyList(),
-    val personalFoods: List<PersonalFood> = emptyList()
+    val personalFoods: List<PersonalFood> = emptyList(),
+    val favourites: Set<Favourite> = emptySet(),
+    val savedMeals: List<MealWithComponents> = emptyList()
 ) {
     fun on(day: Long) = items.filter { it.day == day }.sortedBy { it.slot?.ordinal ?: 4 }
     fun missing(day: Long) = Slot.entries.filter { slot ->

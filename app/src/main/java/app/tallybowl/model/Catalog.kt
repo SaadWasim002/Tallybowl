@@ -45,7 +45,7 @@ class Recipe(
             profile.avoids().none(::matchesIngredient)
 }
 
-private fun String.containsIngredient(word: String): Boolean {
+internal fun String.containsIngredient(word: String): Boolean {
     if (word.isBlank()) return false
     var match = indexOf(word, ignoreCase = true)
     while (match >= 0) {

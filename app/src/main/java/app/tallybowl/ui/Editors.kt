@@ -24,10 +24,10 @@ import java.util.UUID
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun SheetTitle(text: String, s: Session) {
+fun SheetTitle(text: String, s: Session, close: () -> Unit = { s.show(null) }) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Heading(text, 26, Modifier.weight(1f))
-        RoundAction("Close", Glyph.CLOSE, plain = true) { s.show(null) }
+        RoundAction("Close", Glyph.CLOSE, plain = true, onClick = close)
     }
 }
 
@@ -165,6 +165,8 @@ fun SwapEditor(s: Session, original: Item) {
 fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot: Slot?, scroll: ScrollState) {
     var slot by rememberSaveable { mutableStateOf(entry?.slot ?: replaces?.slot ?: initialSlot) }
     var input by rememberSaveable { mutableStateOf("") }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var builtInId by rememberSaveable { mutableStateOf<String?>(null) }
     var builder by rememberSaveable { mutableStateOf<String?>(null) }
     var personalEditor by rememberSaveable { mutableStateOf<String?>(null) }
     var personalId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -175,7 +177,7 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
     val p = s.profile
     val foods = s.journal.personalFoods
     val query = input.trim()
-    LaunchedEffect(builder, personalEditor, personalId, recipeId, catalogueId, recentId) { scroll.scrollTo(0) }
+    LaunchedEffect(builder, personalEditor, personalId, recipeId, catalogueId, recentId, builtInId) { scroll.scrollTo(0) }
     builder?.let { RecipeBuilder(s, it) { builder = null }; return }
     personalEditor?.let {
         PersonalFoodForm(s, it, query, day, slot, replaces, id) {
@@ -191,17 +193,55 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
     val snapshot = entry ?: s.journal.items.find { it.id == recentId }
     val saved = s.journal.savedRecipes.find { it.recipe.id == recipeId && it.usable }
     val selection = Foods.all.find { it.sourceLabel() == (snapshot?.source ?: catalogueId) }
-    if (personal == null && snapshot == null && selection == null && saved == null) {
+    val builtIn = recipesById[builtInId]
+    if (personal == null && snapshot == null && selection == null && saved == null && builtIn == null) {
         Field("Search foods", input) { input = it }
-        val mine = foods.filter { it.name.contains(query, true) || it.brand.contains(query, true) }
-        val recipes = s.journal.savedRecipes.filter { it.recipe.name.contains(query, true) }
-        val matches = Foods.all.filter { query.isBlank() || it.matchesIngredient(query) }
-        val empty = mine.isEmpty() && recipes.isEmpty() && matches.isEmpty()
+        Choices(listOf("All foods", "Favourites", "Saved meals"), tab) { tab = it }
+        fun visible(kind: FoodKind, ref: String) = tab == 0 || tab == 1 && Favourite(kind, ref) in s.journal.favourites
+        val mine = foods.filter { visible(FoodKind.PERSONAL_FOOD, it.id) &&
+            (it.name.contains(query, true) || it.brand.contains(query, true)) }
+        val recipes = s.journal.savedRecipes.filter { visible(FoodKind.PERSONAL_RECIPE, it.recipe.id) && it.recipe.name.contains(query, true) }
+        val matches = Foods.all.filter { visible(FoodKind.CATALOGUE, it.source) && (query.isBlank() || it.matchesIngredient(query)) }
+        val builtIns = catalog.filter { (tab == 1 || query.isNotBlank()) &&
+            visible(FoodKind.BUILT_IN_RECIPE, it.id) && it.name.contains(query, true) }
+        val meals = s.journal.savedMeals.filter { it.meal.name.contains(query, true) &&
+            (tab == 2 || visible(FoodKind.SAVED_MEAL, it.meal.id)) }
+        val empty = mine.isEmpty() && recipes.isEmpty() && matches.isEmpty() && builtIns.isEmpty() && meals.isEmpty()
+        if (tab != 0 && empty) Detail(if (tab == 1) "Foods and meals you favourite appear here." else "Save a combination from Meals to find it here.")
+        if (tab == 0) {
         if (empty) Detail("No matches yet. Save this food to use it again.")
         Secondary(if (empty) "Create “$query”" else "Create food", Modifier.fillMaxWidth(), Glyph.PLUS) {
             personalEditor = UUID.randomUUID().toString()
         }
         Secondary("Create recipe", Modifier.fillMaxWidth(), Glyph.PLUS) { builder = UUID.randomUUID().toString() }
+        }
+        if (meals.isNotEmpty() && (tab != 0 || query.isNotBlank())) {
+            meals.forEach { meal ->
+                val key = Favourite(FoodKind.SAVED_MEAL, meal.meal.id)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.weight(1f).clickable {
+                        s.show(Panel(DialogType.SAVED_MEAL, day, itemId = meal.meal.id, slot = slot))
+                    }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        if (meal.meal.photo != null) FoodThumbnail(meal.meal.photo)
+                        else EntryArt(s.journal, meal.foods.first())
+                        Column(Modifier.weight(1f)) {
+                            Text(meal.meal.name)
+                            Detail(choiceDescription(meal.foods, meal.meal.slot))
+                        }
+                    }
+                    val ready = s.journal.canQuickAdd(day, slot) && meal.foods.all {
+                        it.fit(s.journal) == FoodFit.FITS && it.latestSnapshot(s.journal) == it
+                    }
+                    FavouriteButton(s, key)
+                    RoundAction("Add ${meal.meal.name}", Glyph.PLUS, plain = true) {
+                        if (ready && day <= s.today && replaces == null) {
+                            s.vm.addMeal(day, slot, meal.foods, false, MealAction.QUICK, newId(), onSaved = { s.show(null) })
+                        } else s.show(Panel(DialogType.SAVED_MEAL, day, itemId = meal.meal.id, slot = slot))
+                    }
+                }
+            }
+        }
         if (mine.isNotEmpty()) Eyebrow("My foods")
         mine.forEach { food ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -215,6 +255,7 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
                             if (p.hideCalories) basis else "${number(food.kcal)} kcal / $basis").joinToString(" · "))
                     }
                 }
+                FavouriteButton(s, Favourite(FoodKind.PERSONAL_FOOD, food.id))
                 RoundAction("Edit ${food.name}", Glyph.SETTINGS, plain = true) { personalEditor = food.id }
             }
         }
@@ -222,16 +263,21 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
         recipes.forEach { recipe ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    SummaryRow(recipe.recipe.name, if (recipe.usable) "" else "Edit ingredients") {
+                    Row(Modifier.fillMaxWidth().clickable {
                         if (!recipe.usable) builder = recipe.recipe.id else recipeId = recipe.recipe.id
+                    }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FoodThumbnail(recipe.recipe.photo)
+                        Text(recipe.recipe.name, Modifier.weight(1f))
                     }
                 }
+                FavouriteButton(s, Favourite(FoodKind.PERSONAL_RECIPE, recipe.recipe.id))
                 RoundAction("Edit ${recipe.recipe.name}", Glyph.SETTINGS, plain = true) { builder = recipe.recipe.id }
             }
         }
         val recent = s.journal.items.asReversed().filter { it.recipeId == null && it.status == Status.LOGGED }
             .distinctBy { it.personalFoodId ?: it.source + it.name }.take(4)
-        if (recent.isNotEmpty() && query.isEmpty()) {
+        if (tab == 0 && recent.isNotEmpty() && query.isEmpty()) {
             Eyebrow("Recent")
             recent.forEach { item ->
                 TextButton({ recentId = item.id }) {
@@ -241,6 +287,16 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
                     }
                     Text(item.name + " · " + amount(item))
                 }
+            }
+        }
+        builtIns.forEach { recipe ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).clickable { builtInId = recipe.id }.padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    RecipeArt(recipe, Modifier.size(48.dp))
+                    Text(recipe.name, Modifier.weight(1f))
+                }
+                FavouriteButton(s, Favourite(FoodKind.BUILT_IN_RECIPE, recipe.id))
             }
         }
         if (matches.isNotEmpty()) Eyebrow("Food catalogue")
@@ -262,6 +318,7 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
         recipeId = null
         catalogueId = null
         recentId = null
+        builtInId = null
     }
     if (personal != null) {
         FoodThumbnail(personal.photo, 80.dp)
@@ -274,11 +331,18 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
             snapshot != null -> snapshot.copy(id = id, day = day, slot = slot)
             selection != null -> Item(id, day, selection.name, selection.kcal / 100, selection.protein / 100,
                 100.0, slot = slot, source = selection.sourceLabel(), grams = true)
-            saved != null -> Item(id, day, saved.recipe.name, saved.kcal, saved.protein, slot = slot, source = saved.source)
+            saved != null -> saved.item(day, slot).copy(id = id)
+            builtIn != null -> Item(id, day, builtIn.name, builtIn.kcal, builtIn.protein,
+                recipeId = builtIn.id, slot = slot, source = RECIPE_SOURCE)
             else -> return
         }
         if (base.personalFoodId != null) FoodThumbnail(foods.find { it.id == base.personalFoodId }?.photo, 80.dp)
-        Heading(base.name, 22)
+        if (saved != null) FoodThumbnail(saved.recipe.photo, 80.dp)
+        if (builtIn != null) RecipeArt(builtIn, Modifier.size(80.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Heading(base.name, 22, Modifier.weight(1f))
+            base.favourite()?.let { FavouriteButton(s, it) }
+        }
         if (selection != null) {
             Detail(selection.sourceLabel())
             if (selection.allergens.isNotEmpty()) Note("Contains ${selection.allergens.joinToString().lowercase()}.")
@@ -286,7 +350,7 @@ fun FoodEditor(s: Session, day: Long, entry: Item?, replaces: Item?, initialSlot
         if (saved != null) {
             Detail("One serving is 1 of ${saved.recipe.servings} from the whole recipe.")
             if (saved.recipe.directions.isNotBlank()) Detail(saved.recipe.directions)
-            val allergens = saved.foodItems().flatMap { it.first.allergens }.toSortedSet()
+            val allergens = saved.allergens.toSortedSet()
             if (allergens.isNotEmpty()) Note("Contains ${allergens.joinToString().lowercase()}.")
         }
         FoodPortion(s, base, selection, entry != null, replaces)

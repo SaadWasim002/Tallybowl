@@ -39,8 +39,9 @@ import app.tallybowl.data.Reminder
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.*
 
-enum class DialogType { MEAL, SWAP, FOOD, WEIGHT, DELETE }
-data class Panel(val type: DialogType, val day: Long, val itemId: String? = null, val replacesId: String? = null, val slot: Slot? = null) : java.io.Serializable
+enum class DialogType { MEAL, SWAP, FOOD, WEIGHT, DELETE, COPY, SAVE_MEAL, SAVED_MEAL, EDIT_SAVED_MEAL, QUICK }
+data class Panel(val type: DialogType, val day: Long, val itemId: String? = null, val replacesId: String? = null, val slot: Slot? = null,
+                 val planned: Boolean = false, val quick: QuickMeal? = null) : java.io.Serializable
 class Session(
     val journal: Journal, val vm: DiaryViewModel,
     val show: (Panel?) -> Unit, val plan: (Long) -> Unit, val settings: () -> Unit
@@ -92,6 +93,16 @@ private fun AppContent(data: Journal, vm: DiaryViewModel, busy: Boolean) {
         page = if (destination == Reminder.WEIGHT) 2 else 1
         vm.openReminder(null)
     }
+    val snackbar = remember { SnackbarHostState() }
+    val notice by vm.mealNotice.collectAsStateWithLifecycle()
+    LaunchedEffect(notice) {
+        val current = notice ?: return@LaunchedEffect
+        val count = current.change.added.size
+        val result = snackbar.showSnackbar("$count ${if (count == 1) "item" else "items"} added to ${current.slot?.title ?: "Other"}",
+            actionLabel = "Undo", withDismissAction = true, duration = SnackbarDuration.Long)
+        vm.consumeMealNotice(current)
+        if (result == SnackbarResult.ActionPerformed) vm.undoMeal(current.change)
+    }
     val tabState = rememberSaveableStateHolder()
     val session = Session(data, vm, { panel = it }, { page = 1; selected = it }, { settings = true })
     BackHandler(enabled = page != 0 && !settings && panel == null) { page = 0 }
@@ -101,7 +112,7 @@ private fun AppContent(data: Journal, vm: DiaryViewModel, busy: Boolean) {
         if (showingSettings) {
             Settings(session, busy, settings && panel == null) { settings = false }
         } else {
-            Scaffold(bottomBar = {
+            Scaffold(snackbarHost = { SnackbarHost(snackbar) }, bottomBar = {
                 Column(Modifier.navigationBarsPadding()) {
                     HorizontalDivider(color = colors.outlineVariant)
                     NavigationBar(containerColor = colors.surface, windowInsets = WindowInsets(0)) {
@@ -158,6 +169,38 @@ private fun AppContent(data: Journal, vm: DiaryViewModel, busy: Boolean) {
                             DialogType.WEIGHT -> WeightEditor(session, p.day)
                             DialogType.MEAL -> entry?.let { MealEditor(session, it) }
                             DialogType.SWAP -> entry?.let { SwapEditor(session, it) }
+                            DialogType.COPY -> {
+                                val source = data.on(p.day).filter { it.slot == p.slot &&
+                                    it.status == if (p.planned) Status.PLANNED else Status.LOGGED }
+                                CopyMealEditor(session, if (p.planned) "Copy plan" else "Copy meal", source,
+                                    data.today, p.slot, startPlanned = p.planned)
+                            }
+                            DialogType.SAVE_MEAL -> {
+                                val group = data.on(p.day).filter { it.slot == p.slot }
+                                val source = group.filter { it.status == Status.LOGGED }
+                                    .ifEmpty { group.filter { it.status == Status.PLANNED } }
+                                SaveMealEditor(session, source, p.slot) { panel = null }
+                            }
+                            DialogType.SAVED_MEAL, DialogType.EDIT_SAVED_MEAL -> {
+                                val meal = data.savedMeals.find { it.meal.id == p.itemId }
+                                if (meal != null && p.type == DialogType.EDIT_SAVED_MEAL) {
+                                    SaveMealEditor(session, meal.foods, meal.meal.slot, meal) {
+                                        panel = if (data.savedMeals.any { it.meal.id == meal.meal.id })
+                                            p.copy(type = DialogType.SAVED_MEAL) else null
+                                    }
+                                } else if (meal != null) {
+                                    CopyMealEditor(session, meal.meal.name, meal.foods, p.day, p.slot ?: meal.meal.slot,
+                                        compareSources = true, onEdit = { panel = p.copy(type = DialogType.EDIT_SAVED_MEAL) })
+                                }
+                            }
+                            DialogType.QUICK -> p.quick?.let { choice ->
+                                var saving by rememberSaveable { mutableStateOf(false) }
+                                if (saving) SaveMealEditor(session, choice.items, choice.slot, suggestedName = choice.title) {
+                                    saving = false
+                                } else CopyMealEditor(session, choice.title, choice.items, p.day, choice.slot,
+                                    compareSources = choice.mealId != null, onSaveTemplate = { saving = true },
+                                    onEdit = choice.mealId?.let { id -> { panel = p.copy(type = DialogType.EDIT_SAVED_MEAL, itemId = id) } })
+                            }
                             DialogType.DELETE -> Unit
                         }
                     }
@@ -264,6 +307,7 @@ private fun Today(s: Session) {
             RoundAction("Log weight", Glyph.PLUS) { s.weigh(s.today) }
         }
     }
+    QuickAdd(s)
     Spacer(Modifier.height(12.dp))
     Secondary("Add food", Modifier.fillMaxWidth(), Glyph.PLUS) { s.food(s.today) }
 }
@@ -321,6 +365,13 @@ private fun Meals(s: Session, day: Long, select: (Long) -> Unit) {
         val visible = items.filter { !past || it.status == Status.LOGGED }
         visible.groupBy { it.slot }.values.forEach { members ->
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(19.dp)).background(colors.surfaceContainer)) {
+                if (members.any { it.status != Status.SKIPPED }) {
+                    Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Eyebrow(members.first().slot?.title ?: "Other")
+                        Spacer(Modifier.weight(1f))
+                        MealMenu(s, day, members.first().slot, members)
+                    }
+                }
                 members.forEachIndexed { index, item ->
                     if (index > 0) HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = colors.outlineVariant)
                     MealRow(s, item, index == 0 && day <= s.today)
@@ -344,7 +395,7 @@ private fun MealRow(s: Session, item: Item, canAdd: Boolean) {
     Row(Modifier.fillMaxWidth().clickable { s.meal(item) }.padding(12.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item.recipe()?.let { RecipeArt(it, Modifier.size(48.dp)) }
-        if (item.personalFoodId != null) FoodThumbnail(s.journal.personalFoods.find { it.id == item.personalFoodId }?.photo)
+        if (item.recipeId == null && item.favourite() != null) FoodThumbnail(itemPhoto(s.journal, item))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Eyebrow(label, if (item.status == Status.LOGGED) colors.secondary else colors.tertiary)
             Text(item.name, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 19.sp)

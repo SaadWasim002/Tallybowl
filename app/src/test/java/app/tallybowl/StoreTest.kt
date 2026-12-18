@@ -69,7 +69,7 @@ class StoreTest {
     }
 
     @Test fun upgradeKeepsDiaryAndExistingTarget() {
-        for (version in 1..4) checkUpgrade(version)
+        for (version in 1..5) checkUpgrade(version)
     }
 
     private fun checkUpgrade(version: Int) {
@@ -103,20 +103,21 @@ class StoreTest {
                            ('20700-LUNCH',20700,'Skipped',350,1,'SKIPPED',0,'Recipe',0,'LUNCH','old'),
                            ('20699-DINNER',20699,'Yesterday',400,0.5,'LOGGED',0,'Recipe',0,'DINNER','old')
                 """.trimIndent())
-                if (version == 4) Slot.entries.forEach {
+                if (version >= 4) Slot.entries.forEach {
                     old.execSQL("INSERT INTO MealGroup VALUES (20699, ?, 'AUTOMATIC')", arrayOf(it.name))
                 }
                 old.version = version
             }
             val db = Room.databaseBuilder(context, DiaryDatabase::class.java, name)
                 .addMigrations(DiaryDatabase.MIGRATION_1_2, DiaryDatabase.MIGRATION_2_3, DiaryDatabase.MIGRATION_3_4,
-                    DiaryDatabase.MIGRATION_4_5).allowMainThreadQueries().build()
+                    DiaryDatabase.MIGRATION_4_5, DiaryDatabase.MIGRATION_5_6).allowMainThreadQueries().build()
             try {
                 val diary = Store(db).update(20700)
                 val profile = requireNotNull(diary.profile)
                 assertEquals(2200, profile.target)
                 assertEquals("Peanuts", profile.blocked)
                 assertEquals(setOf("berry"), profile.favorites())
+                assertTrue(Favourite(FoodKind.BUILT_IN_RECIPE, "berry") in diary.favourites)
                 assertTrue(profile.pounds && profile.hideCalories)
                 assertNull(profile.targetSource)
                 assertNull(profile.goalWeightKg)
@@ -174,6 +175,64 @@ class StoreTest {
             assertTrue(store.update(day).personalFoods.isEmpty())
         }
         context.deleteDatabase(dbName)
+    }
+
+    @Test fun repeatAndUndoUseConfirmedSnapshotsAndPreserveLaterEdits() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, DiaryDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val store = Store(db)
+            val day = 20700L
+            val breakfast = listOf(Foods.rice, Foods.peas, Foods.carrot).map {
+                it.item(it.source, day - 1, Slot.BREAKFAST)
+            }
+            val baseline = store.update(day) {
+                put(Profile())
+                breakfast.forEach { put(it) }
+                put(Foods.oats.item("skipped", day - 1, Slot.BREAKFAST).copy(status = Status.SKIPPED))
+            }
+            val repeat = baseline.quickMeals().single { it.repeat }
+            assertEquals(3, repeat.items.size)
+            val (added, receipt) = store.addMeal(day, day, Slot.BREAKFAST, repeat.items, false, MealAction.QUICK, "repeat")
+            assertEquals(3, added.on(day).count { it.status == Status.LOGGED })
+            assertEquals(breakfast.eaten(), added.on(day).eaten(), .001)
+            assertEquals(1, added.on(day).count { it.slot == Slot.BREAKFAST && it.status == Status.SKIPPED })
+            val duplicate = store.addMeal(day, day, Slot.BREAKFAST, repeat.items, false, MealAction.QUICK, "repeat")
+            assertNull(duplicate.second)
+            val undone = store.undoMeal(day, requireNotNull(receipt))
+            assertEquals(baseline.on(day), undone.on(day))
+            val new = store.addMeal(day, day, Slot.BREAKFAST, repeat.items, false, MealAction.QUICK, "other")
+            val edited = new.first.on(day).first { it.status == Status.LOGGED }.copy(amount = 150.0)
+            store.saveItem(day, edited)
+            val partial = store.undoMeal(day, requireNotNull(new.second))
+            assertEquals(listOf(edited), partial.on(day).filter { it.status == Status.LOGGED })
+        } finally {
+            db.close()
+        }
+    }
+
+    @Test fun savedCombinationAndFavouritesCopyToTomorrow() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, DiaryDatabase::class.java).allowMainThreadQueries().build()
+        try {
+            val store = Store(db)
+            val day = 20700L
+            val parts = listOf(Foods.rice.item("r", day, Slot.LUNCH, 120.0), Foods.peas.item("p", day, Slot.LUNCH))
+            store.update(day) { put(Profile()) }
+            val meal = SavedMeal("meal", "Rice and peas", Slot.LUNCH, true, null)
+            val saved = store.saveMeal(day, meal, parts)
+            assertEquals(parts, saved.savedMeals.single().foods)
+            assertEquals(0.0, saved.on(day).eaten(), 0.0)
+            val favourite = Favourite(FoodKind.SAVED_MEAL, meal.id)
+            assertTrue(favourite in store.toggleFavourite(day, favourite).favourites)
+            val journal = store.addMeal(day, day + 1, Slot.DINNER, parts, true, MealAction.REPLACE_PENDING, "copy").first
+            assertEquals(0.0, journal.on(day + 1).eaten(), 0.0)
+            assertEquals(parts.map { it.amount }, journal.on(day + 1).filter {
+                it.slot == Slot.DINNER && it.status == Status.PLANNED
+            }.map { it.amount })
+        } finally {
+            db.close()
+        }
     }
 
     @Test fun groupedSidesSurviveSwapAndReplanning() {
