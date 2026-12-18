@@ -9,7 +9,7 @@ object Foods {
     val strawberries = Food("Strawberries", 32.0, 0.67, "167762")
     val blueberries = Food("Blueberries", 57.0, 0.74, "171711")
     val almonds = Food("Almonds", 579.0, 21.15, "170567", "Tree nuts")
-    val rice = Food("White rice (cooked)", 130.0, 2.69, "168878")
+    val rice = Food("White rice (cooked)", 130.0, 2.69, "168878", aliases = listOf("chawal", "rice", "plain rice"))
     val peas = Food("Green peas (cooked)", 84.0, 5.36, "170420")
     val peanuts = Food("Roasted peanuts", 587.0, 24.35, "173806", "Peanuts")
     val lime = Food("Lime (edible portion)", 30.0, 0.7, "168155")
@@ -37,11 +37,11 @@ object Foods {
     val hummus = Food("Hummus with tahini", 177.0, 4.86, "172454", "Sesame",
         aliases = listOf("chickpeas", "garbanzo beans", "chana", "garlic", "lemon"))
     val carrot = Food("Carrots", 41.0, 0.93, "170393")
-    val lentils = Food("Lentils (cooked)", 116.0, 9.02, "172421", aliases = listOf("dal", "dahl"))
+    val lentils = Food("Lentils (cooked)", 116.0, 9.02, "172421", aliases = listOf("dal", "daal", "dahl"))
     val cumin = Food("Cumin seeds", 375.0, 17.81, "170923")
     val garlic = Food("Garlic", 149.0, 6.36, "169230")
     val roti = Food("Plain wheat roti", 297.0, 11.25, "171844", "Wheat",
-        aliases = listOf("chapati", "gluten"))
+        aliases = listOf("chapati", "chapatti", "phulka", "roti", "gluten"), measure = Measure(PortionUnit.PIECE, 68))
     val brownRice = Food("Brown rice (cooked)", 123.0, 2.74, "169704")
     val broccoli = Food("Broccoli", 34.0, 2.82, "170379")
     val pepper = Food("Red bell pepper", 26.0, 0.99, "170108")
@@ -101,7 +101,27 @@ object Foods {
     val shrimp = Food("Shrimp (cooked)", 99.0, 23.98, "175180", "Crustacean shellfish",
         diet = Diet.ANY, aliases = listOf("prawns"))
 
-    val all = listOf(
+    val tamarind = Food("Tamarind pulp (raw)", 239.0, 2.8, "167763", aliases = listOf("imli"))
+    val atta = Food("Whole wheat flour (atta)", 340.0, 13.21, "168893", "Wheat", aliases = listOf("gluten", "atta"))
+    val semolina = Food("Semolina (dry)", 360.0, 12.68, "168933", "Wheat", aliases = listOf("rava", "sooji", "suji", "gluten"))
+    val okra = Food("Okra (raw)", 33.0, 1.93, "169260", aliases = listOf("bhindi"))
+    val dryRice = Food("White rice (dry)", 365.0, 7.13, "169756", aliases = listOf("chawal"))
+    val greenBeans = Food("Green beans (raw)", 31.0, 1.83, "169961", aliases = listOf("French beans"))
+    val greenCabbage = Food("Green cabbage (raw)", 25.0, 1.28, "169975", aliases = listOf("patta gobi"))
+    val coconut = Food("Fresh coconut (raw)", 354.0, 3.33, "170169", aliases = listOf("nariyal"))
+    val potato = Food("Potato (boiled, peeled)", 86.0, 1.71, "170440", aliases = listOf("aloo"))
+    val dahi = Food("Plain dahi", 61.0, 3.47, "171284", "Milk", diet = Diet.VEG,
+        aliases = listOf("curd", "dahi", "plain curd", "whole milk yogurt", "yoghurt", "dairy"),
+        measure = Measure(PortionUnit.KATORI, 125))
+    val rawEgg = Food("Whole egg (raw, shelled)", 143.0, 12.56, "171287", "Eggs", diet = Diet.ANY)
+    val pigeonPeas = Food("Pigeon peas (cooked)", 121.0, 6.76, "172437", aliases = listOf("toor", "arhar", "red gram"))
+    val mung = Food("Mung beans (cooked)", 105.0, 7.02, "174257", aliases = listOf("moong", "green gram"))
+    val urad = Food("Black gram (dry)", 341.0, 25.21, "174259", aliases = listOf("urad dal", "urad daal"))
+    val salt = Food("Table salt", 0.0, 0.0, "173468")
+    val water = Food("Drinking water", 0.0, 0.0, "173647")
+    val flakes = Food("Flattened rice (dry)", 356.7, 8.03, "vijay-poha", aliases = listOf("poha", "aval", "rice flakes"))
+
+    val all = (listOf(
         oats, yogurt, strawberries, blueberries, almonds, rice, peas, limeJuice,
         peanuts, lime, oil, bread, avocado, tomato, sesame,
         tofu, onion, cucumber, chickpeas, feta, spinach, lemon,
@@ -113,6 +133,15 @@ object Foods {
         quinoa, millet, buckwheat, besan, mushrooms, zucchini, blackBeans, whiteBeans, edamame, corn,
         tortilla, cabbage, kale, cauliflower, celery, chia, walnuts, dates, cottageCheese, pear, kiwi,
         cocoa, cinnamon, mint, salmon, tuna, shrimp,
-    ).sortedBy { it.name }
+        tamarind, atta, semolina, okra, dryRice, greenBeans, greenCabbage, coconut, potato,
+        dahi, rawEgg, pigeonPeas, mung, urad, salt, water, flakes
+    ) + indianDishes()).sortedBy { it.name }
     val bySource = all.associateBy { it.source }
+
+    fun search(query: String): List<Food> {
+        val term = query.trim()
+        if (term.isEmpty()) return all
+        return all.mapNotNull { food -> food.searchRank(term)?.let { rank -> rank to food } }
+            .sortedWith(compareBy({ it.first }, { it.second.measure == null })).map { it.second }
+    }
 }

@@ -4,13 +4,22 @@ The catalogue contains 60 original meal ideas, with 15 each for breakfast, lunch
 
 ## Ingredient sources
 
-* The 80 generic foods were checked against the U.S. Department of Agriculture's [FoodData Central SR Legacy dataset](https://fdc.nal.usda.gov/download-datasets). They use nutrient IDs 1008 for energy in kcal and 1003 for protein in grams. The FDC IDs are preserved in [Foods.kt](app/src/main/java/app/tallybowl/model/Foods.kt). The [USDA data usage terms](https://fdc.nal.usda.gov/api-guide) identify the data as public domain under CC0.
-* The paneer recipe specifically uses the [Amul High Protein Paneer label](https://shop.amul.com/en/product/amul-high-protein-paneer-400-g-or-pack-of-24). A 50 g serving lists 85 kcal and 12.5 g protein. Ordinary paneer and other brands may differ substantially.
+* The 96 generic foods were checked against the U.S. Department of Agriculture's [FoodData Central SR Legacy dataset](https://fdc.nal.usda.gov/download-datasets). They use nutrient IDs 1008 for energy in kcal and 1003 for protein in grams. The FDC IDs are preserved in [Foods.kt](app/src/main/java/app/tallybowl/model/Foods.kt). The [USDA data usage terms](https://fdc.nal.usda.gov/api-guide) identify the data as public domain under CC0.
+* The paneer dishes use the [Amul High Protein Paneer label](https://shop.amul.com/en/product/amul-high-protein-paneer-400-g-or-pack-of-24). A 50 g serving lists 85 kcal and 12.5 g protein. Ordinary paneer and other brands may differ substantially.
+* Dry flattened rice uses the [Vijay Medium Poha nutrition label](https://www.bigbasket.com/pd/40216184/vijay-medium-poha-1-kg/) with 356.7 kcal and 8.03 g protein per 100 g.
 * Food photos are illustrations. A photo may represent related dishes. Use each recipe's ingredient list and measured amounts.
 
 Amounts refer to the state shown in the food name. Prep times assume cooked beans, rice, lentils or other cooked ingredients are ready when specified. Overnight oats require additional chilling time. Water adds no energy. Added oils are included. Brands, cooking, portions and substitutions affect totals. Use manual entry to log a different label or preparation.
 
 For example, the white bean and quinoa salad uses 155 g cooked quinoa, 145 g cooked white beans, 90 g cucumber, 45 g celery, 9 g olive oil, 18 g lemon juice and 6 g basil. That works out to about 492 kcal and 22 g protein for one serving. The catalogue update uses squeezed lime juice values for recipes that call for squeezing lime. Already logged servings retain their recorded nutrition. Today's and tomorrow's pending servings receive the corrected nutrition and keep their portions and valid pins.
+
+## Everyday Indian foods
+
+The 127 searchable entries include 96 USDA foods, two product labels and 29 [reference preparations](app/src/main/java/app/tallybowl/model/IndianDishes.kt). The 30 Indian additions are those preparations plus plain dahi, represented by plain whole-milk yogurt (FDC 171284). You can log these foods directly, add them to a custom plan or use **Make my version** to adjust ingredients and yield. Automatic suggestions still draw from the 60 original meal ideas.
+
+Each preparation lists the ingredient weights, including oil or sugar where used, and its estimated finished weight in grams per portion multiplied by the number of portions. Energy and protein per 100 g equal the batch totals multiplied by 100 and divided by that finished weight. Ingredient records also determine diet and allergen tags. Cooked pigeon peas, mung beans and lentils stand in for cooked toor, moong and masoor dal respectively. Actual recipes and cooking losses vary.
+
+A piece of roti uses the 68 g USDA reference (FDC 171844). The 30 g idli follows the example of four idlis weighing 120 g in the [Indian food portion guide, page 25](https://www.ispad.org/static/0abb644c-0eff-4524-aa6df914bc56d1d9/2021-Carb-Counting-Indian-food.pdf#page=25). Other Indian household measures are dish-specific estimates. The batches have yet to be weighed in a kitchen or independently reviewed. Weigh your own portion and enter the grams per piece, katori, glass or cup for a closer match.
 
 ## Diet and allergy filters
 
@@ -34,4 +43,4 @@ The planner rotates dishes and uses an approximate 24%, 30%, 12%, 34% energy spl
 
 The comma-separated avoid list matches the beginning of words in recipe names, ingredient names, common aliases and allergen tags. The food search in the diary shows the whole catalogue so you can record what you ate.
 
-Household units use food-specific [USDA FoodData Central SR Legacy portion weights](https://fdc.nal.usda.gov/download-datasets). Where appropriate, one US cup is divided into 16 tablespoons or 48 teaspoons. The diary saves the converted grams. Product preparation and packing can change the weight a measuring cup holds.
+Other household units use food-specific [USDA FoodData Central SR Legacy portion weights](https://fdc.nal.usda.gov/download-datasets). Where appropriate, one US cup is divided into 16 tablespoons or 48 teaspoons. The diary saves the converted grams. Product preparation and packing can change the weight a measuring cup holds.

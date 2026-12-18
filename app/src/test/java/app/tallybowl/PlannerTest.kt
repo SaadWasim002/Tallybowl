@@ -79,9 +79,62 @@ class PlannerTest {
         assertTrue(Planner.suggest(0, Slot.DINNER, Profile(minutes = 1)).isEmpty())
     }
 
+    @Test fun indianFoodsHaveUniqueIdentitiesAndTraceablePortions() {
+        val dishes = Foods.all.filter { it.preparation != null }
+        assertEquals(29, dishes.size)
+        assertEquals(Foods.all.size, Foods.bySource.size)
+        assertEquals(Foods.all.size, Foods.all.map { it.sourceLabel() }.distinct().size)
+        for (food in dishes + Foods.dahi + Foods.roti) {
+            val measure = requireNotNull(food.measure)
+            val grams = food.convertToGrams(measure.unit, "0.5", measure.grams.toString())!!
+            assertEquals(measure.grams / 2.0, grams, .00001)
+            val version = food.personalVersion("copy")
+            assertTrue(version.usable)
+            assertEquals(version.kcal / 2, food.item("log", 1, Slot.LUNCH, grams).calories(), .00001)
+            assertEquals(version.protein!! / 2, food.item("log", 1, Slot.LUNCH, grams).proteinGrams()!!, .00001)
+            assertEquals(food.allergens, version.allergens)
+            assertEquals(version.ingredients.size, version.ingredients.map { it.foodSource }.distinct().size)
+            assertTrue(version.ingredients.all { it.grams > 0 && it.foodSource in Foods.bySource })
+            assertEquals(measure.grams.toDouble() * version.recipe.servings, version.recipe.finishedGrams!!, 0.0)
+        }
+        val dal = Foods.search("arhar daal").first()
+        assertEquals(112.5, dal.convertToGrams(PortionUnit.KATORI, ".75", "150")!!, .00001)
+        assertNull(dal.convertToGrams(PortionUnit.KATORI, "1", "0"))
+        assertNull(dal.convertToGrams(PortionUnit.PIECE, "1", "100"))
+        assertNull(dal.convertToGrams(PortionUnit.KATORI, "-1", "100"))
+    }
+
+    @Test fun indianAliasesAndIngredientFilters() {
+        assertEquals(Foods.roti, Foods.search("PHULKA").first())
+        assertEquals(Foods.rice, Foods.search("chawal").first())
+        assertEquals(Foods.dahi, Foods.search("curd").first())
+        assertEquals("Salted chaas", Foods.search("buttermilk").first().name)
+        assertEquals("Plain idli", Foods.search("idly").first().name)
+        assertEquals("Rajma masala", Foods.search("rajma masala").single().name)
+        assertTrue("rajma chawal" in recipesById.getValue("rajma").aliases)
+        assertEquals("Kanda poha", Foods.search("poha").first().name)
+        assertTrue(Foods.search("daal").any { it.name == "Toor dal" })
+        assertTrue(Foods.search("bhindi").any { it.name == "Bhindi masala" })
+        assertTrue(Foods.search("okra").any { it.name == "Bhindi masala" })
+        assertFalse(Foods.search("kanda poha").first().fits(Profile(blocked = "Peanuts")))
+        assertFalse(Foods.search("aloo paratha").first().fits(Profile(blocked = "Wheat")))
+        assertFalse(Foods.search("egg bhurji").first().fits(Profile(diet = Diet.VEG)))
+        assertFalse(Foods.search("chicken curry").first().fits(Profile(diet = Diet.VEG)))
+        assertFalse(Foods.search("chaas").first().fits(Profile(blocked = "Milk")))
+        assertFalse(Foods.search("chole").first().fits(Profile(avoid = "onion")))
+        assertFalse(Foods.search("sambar").first().fits(Profile(avoid = "imli")))
+        val chai = Foods.search("chai")
+        assertEquals(2, chai.size)
+        val sweet = chai.single { it.name == "Milk chai with sugar" }
+        val plain = chai.single { it.name == "Unsweetened milk chai" }
+        assertTrue(plain.fits(Profile(avoid = "sugar")))
+        assertFalse(sweet.fits(Profile(avoid = "sugar")))
+        assertEquals(23.17, (sweet.kcal - plain.kcal) * 1.5, .001)
+    }
+
     @Test fun expandedCatalogueNutritionAndFilters() {
         assertEquals(60, catalog.size)
-        assertEquals(81, Foods.all.size)
+        assertEquals(127, Foods.all.size)
         assertEquals(9, allergenOptions.size)
         Slot.entries.forEach { slot -> assertEquals(15, catalog.count { it.slot == slot }) }
         catalog.forEach { recipe ->

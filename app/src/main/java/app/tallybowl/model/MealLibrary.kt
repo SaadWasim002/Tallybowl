@@ -162,7 +162,9 @@ fun Journal.quickMeals(): List<QuickMeal> {
         .distinctBy { it.items.mealIdentity() }
 }
 
-fun Journal.libraryItems(): List<Item> = Foods.all.map { it.item(it.source, today, null) } +
+fun Journal.libraryItems(): List<Item> = Foods.all.map {
+    it.item(it.source, today, null, it.measure?.grams?.toDouble() ?: 100.0)
+} +
     personalFoods.map { it.log(it.id, today, null, if (it.per100g) 100.0 else 1.0, it.per100g) } +
     savedRecipes.filter { it.usable }.map { it.item(today, null) } +
     catalog.map { Item(it.id, today, it.name, it.kcal, it.protein, recipeId = it.id, source = RECIPE_SOURCE) }

@@ -50,3 +50,18 @@ data class RecipeWithIngredients(
     fun item(day: Long, slot: Slot?) = Item(recipe.id, day, recipe.name, kcal, protein, slot = slot, source = source)
     val source get() = "My recipe: " + recipe.id
 }
+
+fun Food.personalVersion(id: String): RecipeWithIngredients {
+    val batch = preparation
+    val weight = batch?.finishedGrams ?: measure?.grams ?: 100
+    val parts = batch?.parts ?: listOf(this to weight)
+    return RecipeWithIngredients(
+        SavedRecipe(id, "My $name", batch?.servings ?: 1, "", finishedGrams = weight.toDouble()),
+        parts.map { (food, grams) -> SavedIngredient(id, food.source, grams.toDouble()) }
+    )
+}
+
+fun Recipe.personalVersion(id: String) = RecipeWithIngredients(
+    SavedRecipe(id, "My $name", 1, method),
+    ingredients.map { (food, grams) -> SavedIngredient(id, food.source, grams.toDouble()) }
+)
