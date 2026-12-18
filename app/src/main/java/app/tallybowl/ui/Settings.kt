@@ -42,6 +42,7 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
     var eligible by rememberSaveable { mutableStateOf(false) }
     var unitSheet by rememberSaveable { mutableStateOf(false) }
     var discard by rememberSaveable { mutableStateOf(false) }
+    var reviewFood by rememberSaveable { mutableStateOf(false) }
     var export by rememberSaveable { mutableStateOf(false) }
     var reviewChanges by rememberSaveable { mutableStateOf(false) }
     var revealTargets by rememberSaveable { mutableStateOf(false) }
@@ -97,13 +98,14 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
         SettingsPage.BODY -> if (applyUpdatedEstimate && recalculated != null) recalculated.dailyKcal else profile.target
         else -> profile.target
     }
-    fun saveEdits() {
+    val affected = s.journal.newPlanConflicts(food.applyTo(profile))
+    fun saveEdits(removeFromPlan: Set<String> = emptySet()) {
         val savingPage = page
         val goalDraft = goal
         val bodyDraft = body
         val foodDraft = food
         val recalculate = applyUpdatedEstimate && recalculated != null
-        s.vm.updateProfile(onSaved = ::leaveEditor) { latest ->
+        s.vm.updateProfile(onSaved = { reviewFood = false; leaveEditor() }, removeFromPlan = removeFromPlan) { latest ->
             when (savingPage) {
                 SettingsPage.FOOD -> foodDraft.applyTo(latest)
                 SettingsPage.GOAL -> goalDraft.applyTo(latest, bodyDraft)
@@ -112,6 +114,25 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
             }
         }
     }
+
+    if (reviewFood) AlertDialog(onDismissRequest = { if (!busy) reviewFood = false },
+        title = { Text("Review your meal plan") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Detail("These planned items need review with your updated food preferences.")
+                affected.forEach { Detail("${date(it.day, "EEE")} · ${it.slot?.title} · ${it.name}") }
+                TextButton({
+                    val first = affected.firstOrNull()
+                    reviewFood = false
+                    if (first != null) s.show(Panel(DialogType.EDIT_PLAN, first.day, slot = first.slot))
+                }, enabled = !busy) { Text("Edit plan") }
+            }
+        },
+        confirmButton = {
+            TextButton({ saveEdits(affected.map { it.id }.toSet()) }, enabled = !busy) { Text("Remove items and save") }
+        },
+        dismissButton = { TextButton({ reviewFood = false }, enabled = !busy) { Text("Keep editing") } }
+    )
 
     if (reviewChanges) AlertDialog(
         onDismissRequest = { if (!busy) reviewChanges = false },
@@ -142,7 +163,7 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
             }
         },
         confirmButton = {
-            TextButton(::saveEdits, enabled = !busy) { Text(if (busy) "Saving…" else "Confirm changes") }
+            TextButton({ saveEdits() }, enabled = !busy) { Text(if (busy) "Saving…" else "Confirm changes") }
         },
         dismissButton = { TextButton({ reviewChanges = false }, enabled = !busy) { Text("Keep editing") } }
     )
@@ -292,7 +313,9 @@ internal fun Settings(s: Session, busy: Boolean, active: Boolean, close: () -> U
                 Spacer(Modifier.height(8.dp))
                 val label = if (busy) "Saving…" else if (page == SettingsPage.FOOD) "Save changes" else "Review changes"
                 Primary(label, Modifier.fillMaxWidth(), enabled = canSave && !busy) {
-                    if (page == SettingsPage.FOOD) saveEdits() else {
+                    if (page == SettingsPage.FOOD) {
+                        if (affected.isEmpty()) saveEdits() else reviewFood = true
+                    } else {
                         focus.clearFocus()
                         applyUpdatedEstimate = false
                         reviewChanges = true

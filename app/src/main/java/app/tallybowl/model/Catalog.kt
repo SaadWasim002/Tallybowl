@@ -7,13 +7,30 @@ class Food(
     val source: String,
     vararg allergens: String,
     val diet: Diet = Diet.PLANT,
-    val aliases: List<String> = emptyList()
+    val aliases: List<String> = emptyList(),
+    val measure: Measure? = null,
+    val preparation: Preparation? = null
 ) {
     val allergens = allergens.toSet()
-    fun sourceLabel() = if (source == "Amul") "Amul product label" else "USDA FoodData Central #$source"
+    fun sourceLabel() = when {
+        preparation != null -> "Tallybowl recipe #$source"
+        source == "Amul" -> "Amul product label"
+        source == "vijay-poha" -> "Vijay medium poha label"
+        else -> "USDA FoodData Central #$source"
+    }
 
-    fun matchesIngredient(word: String) = name.containsIngredient(word) ||
-        aliases.any { it.containsIngredient(word) } || allergens.any { it.containsIngredient(word) }
+    fun searchRank(query: String) = when {
+        name.equals(query, true) -> 0
+        aliases.any { it.equals(query, true) } -> 1
+        name.startsWith(query, true) -> 2
+        name.containsIngredient(query) || aliases.any { it.containsIngredient(query) } -> 3
+        allergens.any { it.containsIngredient(query) } -> 4
+        else -> null
+    }
+
+    fun matchesIngredient(word: String): Boolean = name.containsIngredient(word) ||
+        aliases.any { it.containsIngredient(word) } || allergens.any { it.containsIngredient(word) } ||
+        preparation?.parts?.any { it.first.matchesIngredient(word) } == true
 }
 
 enum class Slot(val title: String, val share: Double) {
@@ -29,6 +46,11 @@ class Recipe(
     vararg parts: Pair<Food, Int>,
     val photo: Int? = null
 ) {
+    val aliases = when (id) {
+        "rajma" -> listOf("rajma chawal", "rajma rice")
+        "besan-chilla" -> listOf("besan chilla", "besan cheela", "chilla")
+        else -> emptyList()
+    }
     val ingredients = parts.toList()
     val kcal = ingredients.sumOf { (food, grams) -> food.kcal * grams / 100 }
     val protein = ingredients.sumOf { (food, grams) -> food.protein * grams / 100 }
@@ -37,7 +59,7 @@ class Recipe(
     private val diet = ingredients.minOf { it.first.diet }
 
     fun matchesIngredient(word: String) =
-        name.containsIngredient(word) || ingredients.any { it.first.matchesIngredient(word) }
+        name.containsIngredient(word) || aliases.any { it.containsIngredient(word) } || ingredients.any { it.first.matchesIngredient(word) }
 
     fun matches(profile: Profile) =
         minutes <= profile.minutes && diet >= profile.diet &&
@@ -45,7 +67,7 @@ class Recipe(
             profile.avoids().none(::matchesIngredient)
 }
 
-private fun String.containsIngredient(word: String): Boolean {
+internal fun String.containsIngredient(word: String): Boolean {
     if (word.isBlank()) return false
     var match = indexOf(word, ignoreCase = true)
     while (match >= 0) {

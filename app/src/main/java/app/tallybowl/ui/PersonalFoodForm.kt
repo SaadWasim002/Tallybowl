@@ -14,7 +14,7 @@ private fun Double.input() = java.math.BigDecimal.valueOf(this).stripTrailingZer
 
 @Composable
 internal fun PersonalFoodForm(s: Session, foodId: String, initialName: String, day: Long, slot: Slot?,
-                              replaces: Item?, entryId: String, close: () -> Unit) {
+                              replaces: Item?, entryId: String, addToPlan: ((Item) -> Unit)? = null, close: () -> Unit) {
     val original = s.journal.personalFoods.find { it.id == foodId }
     var photo by rememberSaveable { mutableStateOf(original?.photo) }
     var name by rememberSaveable { mutableStateOf(original?.name ?: initialName) }
@@ -31,7 +31,7 @@ internal fun PersonalFoodForm(s: Session, foodId: String, initialName: String, d
         per100, serving.trim(), weight.toDoubleOrNull(), brand.trim(), allergens.trim(), photo)
     val valid = food.valid && (protein.isBlank() || food.protein != null) && (weight.isBlank() || food.servingGrams != null)
     BackHandler(onBack = close)
-    SheetTitle(if (original == null) "Create food" else "Edit my food", s)
+    SheetTitle(if (original == null) "Create food" else "Edit my food", s, close)
     FoodPhotoField(photo) { photo = it }
     Field("Food name", name) { name = it }
     Choices(listOf("Per serving", "Per 100 g"), if (per100) 1 else 0) { per100 = it == 1 }
@@ -57,8 +57,8 @@ internal fun PersonalFoodForm(s: Session, foodId: String, initialName: String, d
     Detail("Saves to My foods. Your diary stays unchanged.")
     if (original == null) {
         HorizontalDivider(color = colors.outlineVariant)
-        Eyebrow("Log to ${slot?.title ?: "Other"} · ${date(day)}")
-        key(per100) { PersonalPortion(s, food, day, slot, entryId, valid, true, replaces) }
+        Eyebrow("${slot?.title ?: "Other"} · ${date(day)}")
+        key(per100) { PersonalPortion(s, food, day, slot, entryId, valid, true, replaces, addToPlan) }
     } else {
         ConfirmRemove("Delete from My foods") { s.vm.deleteFood(original, close) }
     }
@@ -67,7 +67,8 @@ internal fun PersonalFoodForm(s: Session, foodId: String, initialName: String, d
 
 @Composable
 internal fun PersonalPortion(s: Session, food: PersonalFood, day: Long, slot: Slot?, id: String,
-                             valid: Boolean, creating: Boolean, replaces: Item?) {
+                             valid: Boolean, creating: Boolean, replaces: Item?,
+                             addToPlan: ((Item) -> Unit)? = null) {
     val state by s.vm.state.collectAsStateWithLifecycle()
     var useGrams by rememberSaveable { mutableStateOf(food.per100g) }
     val grams = if (food.servingGrams == null) food.per100g else useGrams
@@ -83,10 +84,20 @@ internal fun PersonalPortion(s: Session, food: PersonalFood, day: Long, slot: Sl
     val log = if (valid && qty != null && qty > 0 && qty <= (if (grams) 10000.0 else 100.0))
         food.log(id, day, slot, qty, grams) else null
     if (log != null) nutrition(log, s.profile).takeIf { it.isNotBlank() }?.let { Note(it) }
-    Primary(if (creating) "Save & log" else "Log food", Modifier.fillMaxWidth(), enabled = log != null && !state.busy) {
+    val label = when {
+        creating && addToPlan != null -> "Save & add to plan"
+        creating -> "Save & log"
+        addToPlan != null -> "Add to plan"
+        else -> "Log food"
+    }
+    Primary(label, Modifier.fillMaxWidth(), enabled = log != null && !state.busy) {
         if (log != null) {
-            if (creating) s.vm.saveFood(food, log, replaces) { s.show(null) }
-            else s.vm.save(log, replaces) { s.show(null) }
+            when {
+                creating && addToPlan != null -> s.vm.saveFood(food, null, null) { addToPlan(log) }
+                creating -> s.vm.saveFood(food, log, replaces) { s.show(null) }
+                addToPlan != null -> addToPlan(log)
+                else -> s.vm.save(log, replaces) { s.show(null) }
+            }
         }
     }
 }
